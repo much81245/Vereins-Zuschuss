@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Plus, Clock, Lock } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/prisma";
+import { ClickableTableRow } from "@/components/ui/ClickableTableRow";
 import { badgeClasses, buttonClasses, panelClasses } from "@/components/ui/primitives";
 
 const eur = (n: number) => n.toLocaleString("de-DE", { style: "currency", currency: "EUR" });
@@ -67,8 +68,9 @@ async function EventsListContent() {
             {events.map((ev) => {
               const daysLeft = getDaysRemaining(ev.submissionDeadline);
               return (
-                <tr
+                <ClickableTableRow
                   key={ev.id}
+                  href={`/events/${ev.id}`}
                   className="h-10 border-b border-border last:border-b-0 hover:bg-subtle transition-colors duration-150"
                 >
                   <td className="px-4 py-2">
@@ -113,7 +115,7 @@ async function EventsListContent() {
                   <td className="px-4 py-2 text-right font-medium tabular-nums text-fg whitespace-nowrap">
                     {eur(Number(ev.calculatedTotal ?? 0))}
                   </td>
-                </tr>
+                </ClickableTableRow>
               );
             })}
           </tbody>

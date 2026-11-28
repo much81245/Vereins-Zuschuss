@@ -10,6 +10,7 @@ import {
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/prisma";
 import { formatDateDe, toIsoDate } from "@/lib/events/eventData";
+import { ClickableTableRow } from "@/components/ui/ClickableTableRow";
 import { badgeClasses, buttonClasses, panelClasses } from "@/components/ui/primitives";
 
 const eur = (n: number) => n.toLocaleString("de-DE", { style: "currency", currency: "EUR" });
@@ -25,11 +26,42 @@ async function DashboardContent() {
 
   const [events, participantsAgg] = await Promise.all([
     eventsQuery
-      .include("dailyLists", (d) => d.count())
       .orderBy((e) => e.startDate.desc())
       .all(),
     db.orm.public.Participant.where({ clubId }).aggregate((a) => ({ total: a.count() })),
   ]);
+
+  const shownEvents = events.slice(0, 8);
+  const shownIds = shownEvents.map((e) => e.id);
+  const signatureStats = new Map<string, { signed: number; total: number }>();
+
+  if (shownIds.length > 0) {
+    const attendances = await db.orm.public.DailyAttendance
+      .where((a) => a.eventId.in(shownIds))
+      .select("eventId", "participantId", "participantType")
+      .include("signature", (s) => s.select("id"))
+      .all();
+
+    const perEvent = new Map<string, Map<string, boolean>>();
+    for (const a of attendances) {
+      let people = perEvent.get(a.eventId);
+      if (!people) {
+        people = new Map();
+        perEvent.set(a.eventId, people);
+      }
+      const key = `${a.participantId}|${a.participantType}`;
+      const hasSig = Boolean(a.signature);
+      people.set(key, Boolean(people.get(key)) || hasSig);
+    }
+
+    for (const [evId, people] of perEvent) {
+      let signed = 0;
+      for (const ok of people.values()) {
+        if (ok) signed += 1;
+      }
+      signatureStats.set(evId, { signed, total: people.size });
+    }
+  }
 
   const todayIso = new Date().toISOString().split("T")[0]!;
   const open = events.filter((e) => !e.submittedAt);
@@ -43,15 +75,9 @@ async function DashboardContent() {
   return (
     <div className="space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-fg">
-            Hallo {session?.user?.name?.split(" ")[0]}
-          </h1>
-          <p className="text-sm text-muted mt-1">
-            {session?.user?.clubName} ·{" "}
-            {isTrainer ? "Deine Maßnahmen als Übungsleiter/in" : "Alle Maßnahmen des Vereins"}
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight text-fg">
+          Hallo {session?.user?.name?.split(" ")[0]}
+        </h1>
         <div className="flex flex-wrap gap-2">
           <Link href="/participants/import" className={buttonClasses("secondary")}>
             <UploadCloud className="size-4" strokeWidth={1.75} />
@@ -82,9 +108,9 @@ async function DashboardContent() {
           meta="Erfasste Personen"
         />
         <Kpi
-          label="Jetzt einreichen (Frist läuft)"
+          label="Beendet &amp; noch offen"
           value={String(dueSoon.length)}
-          meta={dueSoon.length > 0 ? "6-Wochen-Frist aktiv" : "Keine fälligen Fristen"}
+          meta={dueSoon.length > 0 ? "6-Wochen-Frist läuft (nach Ende)" : "Keine fälligen Fristen"}
           metaTone={dueSoon.length > 0 ? "warning" : "muted"}
         />
       </div>
@@ -137,53 +163,76 @@ async function DashboardContent() {
                   <th className="px-4 font-medium">Maßnahme</th>
                   <th className="px-4 font-medium">Träger</th>
                   <th className="px-4 font-medium">Zeitraum</th>
-                  <th className="px-4 font-medium text-right">Teilnehmende</th>
+                  <th
+                    className="px-4 font-medium text-right"
+                    title="Teilnehmende / Betreuende"
+                  >
+                    Teiln. / Betr.
+                  </th>
+                  <th className="px-4 font-medium text-right">Unterschriften</th>
                   <th className="px-4 font-medium">Status / Frist</th>
                   <th className="px-4 font-medium text-right">Zuschuss</th>
                 </tr>
               </thead>
               <tbody>
-                {events.slice(0, 8).map((ev) => (
-                  <tr
-                    key={ev.id}
-                    className="h-10 border-b border-border last:border-b-0 hover:bg-subtle transition-colors duration-150"
-                  >
-                    <td className="px-4 font-medium text-fg">
-                      <Link
-                        href={`/events/${ev.id}`}
-                        className="hover:text-accent transition-colors duration-150"
+                {shownEvents.map((ev) => {
+                  const sig = signatureStats.get(ev.id) ?? { signed: 0, total: 0 };
+                  const allSigned = sig.total > 0 && sig.signed === sig.total;
+                  return (
+                    <ClickableTableRow
+                      key={ev.id}
+                      href={`/events/${ev.id}`}
+                      className="h-10 border-b border-border last:border-b-0 hover:bg-subtle transition-colors duration-150"
+                    >
+                      <td className="px-4 font-medium text-fg">
+                        <Link
+                          href={`/events/${ev.id}`}
+                          className="hover:text-accent transition-colors duration-150"
+                        >
+                          {ev.title}
+                        </Link>
+                      </td>
+                      <td className="px-4">
+                        <span className={badgeClasses("neutral")}>{ev.fundingBody}</span>
+                      </td>
+                      <td className="px-4 text-muted tabular-nums whitespace-nowrap">
+                        {formatDateDe(ev.startDate)} – {formatDateDe(ev.endDate)}
+                      </td>
+                      <td
+                        className="px-4 text-right tabular-nums text-muted whitespace-nowrap"
+                        title={`${ev.participantCount ?? 0} Teilnehmende, ${ev.supervisorCount ?? 0} Betreuende`}
                       >
-                        {ev.title}
-                      </Link>
-                    </td>
-                    <td className="px-4">
-                      <span className={badgeClasses("neutral")}>{ev.fundingBody}</span>
-                    </td>
-                    <td className="px-4 text-muted tabular-nums whitespace-nowrap">
-                      {formatDateDe(ev.startDate)} – {formatDateDe(ev.endDate)}
-                    </td>
-                    <td className="px-4 text-right tabular-nums text-muted">
-                      {ev.participantCount ?? 0} / {ev.supervisorCount ?? 0}
-                    </td>
-                    <td className="px-4 whitespace-nowrap">
-                      {ev.submittedAt ? (
-                        <span className={badgeClasses("success")}>
-                          <Lock className="size-3" strokeWidth={1.75} />
-                          eingereicht
-                        </span>
-                      ) : ev.submissionDeadline ? (
-                        <span className="text-xs text-muted tabular-nums">
-                          Frist {formatDateDe(ev.submissionDeadline)}
-                        </span>
-                      ) : (
-                        <span className="text-xs text-faint">—</span>
-                      )}
-                    </td>
-                    <td className="px-4 text-right font-medium tabular-nums text-fg whitespace-nowrap">
-                      {eur(Number(ev.calculatedTotal ?? 0))}
-                    </td>
-                  </tr>
-                ))}
+                        {ev.participantCount ?? 0} / {ev.supervisorCount ?? 0}
+                      </td>
+                      <td className="px-4 text-right tabular-nums whitespace-nowrap">
+                        {sig.total > 0 ? (
+                          <span className={allSigned ? "text-success font-medium" : "text-muted"}>
+                            {sig.signed} / {sig.total}
+                          </span>
+                        ) : (
+                          <span className="text-faint">—</span>
+                        )}
+                      </td>
+                      <td className="px-4 whitespace-nowrap">
+                        {ev.submittedAt ? (
+                          <span className={badgeClasses("success")}>
+                            <Lock className="size-3" strokeWidth={1.75} />
+                            eingereicht
+                          </span>
+                        ) : ev.submissionDeadline ? (
+                          <span className="text-xs text-muted tabular-nums">
+                            Frist {formatDateDe(ev.submissionDeadline)}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-faint">—</span>
+                        )}
+                      </td>
+                      <td className="px-4 text-right font-medium tabular-nums text-fg whitespace-nowrap">
+                        {eur(Number(ev.calculatedTotal ?? 0))}
+                      </td>
+                    </ClickableTableRow>
+                  );
+                })}
               </tbody>
             </table>
           </div>
