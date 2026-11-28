@@ -246,6 +246,10 @@ export function ImportWizard({
             <Download className="size-3" strokeWidth={1.75} /> Excel-Vorlage herunterladen
           </a>{" "}
           · Beispieldateien:{" "}
+          <a href="/demo/massnahme-teilnehmerliste-demo.xlsx" className="text-accent hover:underline">
+            Maßnahme-Demo (Excel)
+          </a>
+          ,{" "}
           <a href="/demo/teilnehmerliste-beispiel.xlsx" className="text-accent hover:underline">
             Excel
           </a>

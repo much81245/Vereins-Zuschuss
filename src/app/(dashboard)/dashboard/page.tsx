@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/prisma";
-import { formatDateDe, toIsoDate } from "@/lib/events/eventData";
+import { formatDateDe, loadEventsMetrics, toIsoDate } from "@/lib/events/eventData";
 import { ClickableTableRow } from "@/components/ui/ClickableTableRow";
 import { badgeClasses, buttonClasses, panelClasses } from "@/components/ui/primitives";
 
@@ -31,42 +31,20 @@ async function DashboardContent() {
     db.orm.public.Participant.where({ clubId }).aggregate((a) => ({ total: a.count() })),
   ]);
 
+  const metricsMap = await loadEventsMetrics(events);
   const shownEvents = events.slice(0, 8);
-  const shownIds = shownEvents.map((e) => e.id);
-  const signatureStats = new Map<string, { signed: number; total: number }>();
-
-  if (shownIds.length > 0) {
-    const attendances = await db.orm.public.DailyAttendance
-      .where((a) => a.eventId.in(shownIds))
-      .select("eventId", "participantId", "participantType")
-      .include("signature", (s) => s.select("id"))
-      .all();
-
-    const perEvent = new Map<string, Map<string, boolean>>();
-    for (const a of attendances) {
-      let people = perEvent.get(a.eventId);
-      if (!people) {
-        people = new Map();
-        perEvent.set(a.eventId, people);
-      }
-      const key = `${a.participantId}|${a.participantType}`;
-      const hasSig = Boolean(a.signature);
-      people.set(key, Boolean(people.get(key)) || hasSig);
-    }
-
-    for (const [evId, people] of perEvent) {
-      let signed = 0;
-      for (const ok of people.values()) {
-        if (ok) signed += 1;
-      }
-      signatureStats.set(evId, { signed, total: people.size });
-    }
-  }
 
   const todayIso = new Date().toISOString().split("T")[0]!;
   const open = events.filter((e) => !e.submittedAt);
   const submitted = events.filter((e) => e.submittedAt);
-  const expected = open.reduce((s, e) => s + Number(e.calculatedTotal ?? 0), 0);
+  const securedOpenSum = open.reduce(
+    (s, e) => s + (metricsMap.get(e.id)?.secured ?? 0),
+    0
+  );
+  const expectedOpenSum = open.reduce(
+    (s, e) => s + (metricsMap.get(e.id)?.expected ?? Number(e.calculatedTotal ?? 0)),
+    0
+  );
   const submittedSum = submitted.reduce((s, e) => s + Number(e.calculatedTotal ?? 0), 0);
   const dueSoon = open.filter(
     (e) => e.submissionDeadline && toIsoDate(e.endDate) <= todayIso
@@ -92,9 +70,13 @@ async function DashboardContent() {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi
-          label="Voraussichtliche Zuschüsse (offen)"
-          value={eur(expected)}
-          meta={`${open.length} offene Maßnahme(n)`}
+          label="Gesicherte Zuschüsse (offen)"
+          value={eur(securedOpenSum)}
+          meta={
+            expectedOpenSum > securedOpenSum
+              ? `max. ${eur(expectedOpenSum)} möglich (${open.length} offen)`
+              : `${open.length} offene Maßnahme(n)`
+          }
           testId="kpi-expected"
         />
         <Kpi
@@ -171,13 +153,19 @@ async function DashboardContent() {
                   </th>
                   <th className="px-4 font-medium text-right">Unterschriften</th>
                   <th className="px-4 font-medium">Status / Frist</th>
-                  <th className="px-4 font-medium text-right">Zuschuss</th>
+                  <th className="px-4 font-medium text-right">Zuschuss (gesichert)</th>
                 </tr>
               </thead>
               <tbody>
                 {shownEvents.map((ev) => {
-                  const sig = signatureStats.get(ev.id) ?? { signed: 0, total: 0 };
-                  const allSigned = sig.total > 0 && sig.signed === sig.total;
+                  const m = metricsMap.get(ev.id) ?? {
+                    signedPeople: 0,
+                    totalPeople: 0,
+                    secured: 0,
+                    expected: Number(ev.calculatedTotal ?? 0),
+                    readyToSubmit: false,
+                  };
+                  const allSigned = m.totalPeople > 0 && m.signedPeople === m.totalPeople;
                   return (
                     <ClickableTableRow
                       key={ev.id}
@@ -205,9 +193,9 @@ async function DashboardContent() {
                         {ev.participantCount ?? 0} / {ev.supervisorCount ?? 0}
                       </td>
                       <td className="px-4 text-right tabular-nums whitespace-nowrap">
-                        {sig.total > 0 ? (
+                        {m.totalPeople > 0 ? (
                           <span className={allSigned ? "text-success font-medium" : "text-muted"}>
-                            {sig.signed} / {sig.total}
+                            {m.signedPeople} / {m.totalPeople}
                           </span>
                         ) : (
                           <span className="text-faint">—</span>
@@ -227,8 +215,15 @@ async function DashboardContent() {
                           <span className="text-xs text-faint">—</span>
                         )}
                       </td>
-                      <td className="px-4 text-right font-medium tabular-nums text-fg whitespace-nowrap">
-                        {eur(Number(ev.calculatedTotal ?? 0))}
+                      <td className="px-4 text-right tabular-nums whitespace-nowrap">
+                        <span className="font-medium text-fg">
+                          {eur(ev.submittedAt ? Number(ev.calculatedTotal ?? m.secured) : m.secured)}
+                        </span>
+                        {!ev.submittedAt && m.expected > m.secured && (
+                          <span className="block text-xs text-muted">
+                            max. {eur(m.expected)}
+                          </span>
+                        )}
                       </td>
                     </ClickableTableRow>
                   );

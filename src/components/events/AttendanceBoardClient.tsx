@@ -8,6 +8,7 @@ import {
   Search,
   PenLine,
   CheckCircle2,
+  AlertTriangle,
   Trash2,
   X,
   Award,
@@ -44,6 +45,7 @@ export interface EventPersonRow {
   daysCount: number;
   totalSubsidyRate: number;
   subsidyEligible: boolean;
+  consentMissing: boolean;
   signatureHashPreview: string | null;
   signedAt: string | null;
 }
@@ -420,36 +422,60 @@ export function AttendanceBoardClient({
                 data-testid={`dropzone-${role}`}
                 className={cn(
                   panelClasses,
-                  "overflow-hidden transition-colors duration-150",
+                  "overflow-visible transition-colors duration-150",
                   dropTarget === role && "border-accent ring-2 ring-accent/20 bg-accent-soft/40"
                 )}
               >
-                <div className="px-4 py-3 border-b border-border flex items-center justify-between">
+                <div className="px-4 py-3 border-b border-border flex items-center justify-between rounded-t-lg">
                   <span className="text-sm font-semibold text-fg tabular-nums">
                     {role === "SUPERVISOR" ? "Betreuende / Übungsleitende" : "Teilnehmende"} (
                     {list.length})
                   </span>
                 </div>
                 {list.length === 0 ? (
-                  <div className="p-6 text-xs text-muted">
+                  <div className="p-6 text-xs text-muted rounded-b-lg">
                     {isLocked
                       ? "Keine Einträge."
                       : "Mitglieder aus den Stammdaten oder eine Excel/PDF-Datei hierher ziehen."}
                   </div>
                 ) : (
-                  <ul className="divide-y divide-border">
+                  <ul className="divide-y divide-border rounded-b-lg">
                     {list.map((row) => {
                       const signUrl = generatedLinks[row.participantId];
                       return (
                         <li
                           key={row.participantId}
-                          className="px-4 py-3 space-y-2 hover:bg-subtle transition-colors duration-150"
+                          className="px-4 py-3 space-y-2 hover:bg-subtle last:rounded-b-lg transition-colors duration-150"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-3">
                             <div>
-                              <span className="text-sm font-medium text-fg">
-                                {row.lastName}, {row.firstName}
-                              </span>
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-sm font-medium text-fg">
+                                  {row.lastName}, {row.firstName}
+                                </span>
+                                {row.consentMissing && (
+                                  <span className="relative inline-flex items-center group">
+                                    <button
+                                      type="button"
+                                      aria-label={`U16-Einwilligung fehlt bei ${row.firstName} ${row.lastName}`}
+                                      className="inline-flex items-center justify-center rounded-sm p-0.5 text-warning hover:bg-warning/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 cursor-help"
+                                    >
+                                      <AlertTriangle className="size-4" strokeWidth={1.75} />
+                                    </button>
+                                    <span
+                                      role="tooltip"
+                                      className="pointer-events-none absolute left-0 bottom-full mb-1.5 z-30 w-64 rounded-md border border-border bg-surface px-2.5 py-2 text-xs text-fg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-opacity duration-150"
+                                    >
+                                      <span className="block font-semibold text-warning">
+                                        U16-Einwilligung fehlt
+                                      </span>
+                                      <span className="block text-muted mt-0.5 leading-relaxed">
+                                        Für {row.firstName} {row.lastName} liegt noch keine Einwilligung der Erziehungsberechtigten vor (Art. 8 DSGVO).
+                                      </span>
+                                    </span>
+                                  </span>
+                                )}
+                              </div>
                               <p className="text-xs text-muted mt-0.5 tabular-nums">
                                 {row.subsidyEligible
                                   ? `Förderfähig (${row.totalSubsidyRate

@@ -68,6 +68,7 @@ async function EventDetailContent({ eventId }: { eventId: string }) {
         : p.totalSubsidyRate,
     subsidyEligible:
       p.role === "PARTICIPANT" && p.age >= program.limits.minAge && p.age < program.limits.maxAge,
+    consentMissing: p.role === "PARTICIPANT" && p.age < 16 && !p.consentGranted,
     signatureHashPreview: p.signatureHashPreview,
     signedAt: p.signedAt,
   }));

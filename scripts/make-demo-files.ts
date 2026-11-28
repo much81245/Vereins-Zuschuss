@@ -51,6 +51,27 @@ async function main() {
     );
   });
   fs.writeFileSync(path.join(out, "teilnehmerliste-beispiel.pdf"), await doc.save());
+
+  // Maßnahme-Demo: Teilmenge der bestehenden Demo-Vereinsmitglieder (aus seed-demo.ts)
+  const EVENT_DEMO_ROWS = [
+    ["Nr.", "Vorname", "Nachname", "Geburtsdatum", "Straße/Nr.", "PLZ", "Wohnort", "Rolle", "JULEICA-Nummer", "Erziehungsberechtigte/r", "Einwilligung"],
+    ["1", "Mia", "Huber", "12.03.2014", "Leopoldstraße 41", "80802", "München", "Teilnehmer", "", "Andrea Huber", "ja"],
+    ["2", "Ben", "Wagner", "05.07.2013", "Rosenheimer Str. 112", "81669", "München", "Teilnehmer", "", "Thomas Wagner", "ja"],
+    ["3", "Emma", "Bauer", "22.01.2015", "Fraunhoferstraße 8", "80469", "München", "Teilnehmer", "", "Julia Bauer", "ja"],
+    ["4", "Paul", "Schmid", "30.11.2012", "Dachauer Str. 200", "80637", "München", "Teilnehmer", "", "Stefan Schmid", "ja"],
+    ["5", "Lea", "Maier", "18.09.2014", "Belgradstraße 15", "80796", "München", "Teilnehmer", "", "Katrin Maier", "ja"],
+    ["6", "Noah", "Wolf", "21.06.2015", "Hauptstraße 5", "82008", "Unterhaching", "Teilnehmer", "", "Michael Wolf", "ja"],
+    ["7", "Ella", "Braun", "29.03.2015", "Implerstraße 22", "81371", "München", "Teilnehmer", "", "", "nein"],
+    ["8", "Theo", "Werner", "02.09.2015", "Gotthardstraße 46", "80686", "München", "Teilnehmer", "", "", "nein"],
+    ["9", "Tom", "Berger", "03.04.1998", "Schwanthalerstraße 50", "80336", "München", "Betreuer", "MSJ-2024-0815", "", ""],
+  ];
+  const wbEvent = new ExcelJS.Workbook();
+  const wsEvent = wbEvent.addWorksheet("Teilnehmer Maßnahme");
+  for (const r of EVENT_DEMO_ROWS) wsEvent.addRow(r);
+  wsEvent.getRow(1).font = { bold: true };
+  wsEvent.columns.forEach((c) => (c.width = 18));
+  await wbEvent.xlsx.writeFile(path.join(out, "massnahme-teilnehmerliste-demo.xlsx"));
+
   console.log("✔ Beispieldateien in public/demo/ erzeugt");
 }
 

@@ -38,40 +38,53 @@ export function ComplianceChecklist({
       : "Bereit zur Einreichung"
     : `${result.errors} Punkt(e) offen`;
 
-  return (
-    <div className={`${panelClasses} overflow-hidden`}>
-      <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
-          <h2 className="text-sm font-semibold text-fg flex items-center gap-2">
-            <ClipboardCheck className="size-4 text-muted shrink-0" strokeWidth={1.75} />
-            <span>Antrags-Check · {result.program.shortName}</span>
-          </h2>
-          <span className={badgeClasses(result.readyToSubmit ? "success" : "danger")}>
-            {badgeText}
+  const headerContent = (
+    <>
+      <div className="flex flex-wrap items-center gap-2 min-w-0">
+        <h2 className="text-sm font-semibold text-fg flex items-center gap-2">
+          <ClipboardCheck className="size-4 text-muted shrink-0" strokeWidth={1.75} />
+          <span>Antrags-Check · {result.program.shortName}</span>
+        </h2>
+        <span className={badgeClasses(result.readyToSubmit ? "success" : "danger")}>
+          {badgeText}
+        </span>
+        {compact && !expanded && openLabels.length > 0 && (
+          <span className="text-xs text-muted truncate">
+            Offen: {openLabels.slice(0, 3).join(", ")}
+            {openLabels.length > 3 ? ` (+${openLabels.length - 3})` : ""}
           </span>
-          {compact && !expanded && openLabels.length > 0 && (
-            <span className="text-xs text-muted truncate">
-              Offen: {openLabels.slice(0, 3).join(", ")}
-              {openLabels.length > 3 ? ` (+${openLabels.length - 3})` : ""}
-            </span>
-          )}
-        </div>
-
-        {compact && (
-          <button
-            type="button"
-            onClick={() => setExpanded((v) => !v)}
-            className={buttonClasses("ghost", "text-xs")}
-          >
-            {expanded ? "Ausblenden" : "Details anzeigen"}
-            {expanded ? (
-              <ChevronUp className="size-4" strokeWidth={1.75} />
-            ) : (
-              <ChevronDown className="size-4" strokeWidth={1.75} />
-            )}
-          </button>
         )}
       </div>
+
+      {compact && (
+        <span className={buttonClasses("ghost", "text-xs")}>
+          {expanded ? "Ausblenden" : "Details anzeigen"}
+          {expanded ? (
+            <ChevronUp className="size-4" strokeWidth={1.75} />
+          ) : (
+            <ChevronDown className="size-4" strokeWidth={1.75} />
+          )}
+        </span>
+      )}
+    </>
+  );
+
+  return (
+    <div className={`${panelClasses} overflow-hidden`}>
+      {compact ? (
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          aria-expanded={expanded}
+          className="w-full px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-left hover:bg-subtle transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
+        >
+          {headerContent}
+        </button>
+      ) : (
+        <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+          {headerContent}
+        </div>
+      )}
 
       {expanded && (
         <ul

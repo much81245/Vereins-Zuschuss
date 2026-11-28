@@ -49,28 +49,46 @@ export interface EventPerson extends CompliancePerson {
   signedAt: string | null;
 }
 
-export async function loadEventBundle(eventId: string, clubId: string) {
-  const ev = await db.orm.public.Event
-    .where({ id: eventId, clubId })
-    .include("club", (c) => c.select("id", "name", "street", "zip", "city", "email"))
-    .include("manager", (m) => m.select("id", "name"))
-    .first();
-  if (!ev) return null;
+interface RawAttendanceRow {
+  eventId?: string;
+  id: string;
+  participantId: string;
+  date: unknown;
+  participantType: string;
+  subsidyRate: unknown;
+  subsidyEligible: boolean;
+  participant: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    dateOfBirth: unknown;
+    street: string;
+    zip: string;
+    city: string;
+    email?: string | null;
+    licenses: Array<{ type: string; licenseNumber?: string | null; isActive: boolean; expiresAt: unknown }>;
+    consent?: { status: string } | null;
+  } | null;
+  signature?: {
+    id?: string;
+    signatureHash?: string;
+    signedAt?: unknown;
+    imageCipher?: string | null;
+  } | null;
+}
 
-  const attendances = await db.orm.public.DailyAttendance
-    .where({ eventId })
-    .include("participant", (p) =>
-      p
-        .select("id", "firstName", "lastName", "dateOfBirth", "street", "zip", "city", "email")
-        .include("licenses", (l) => l.select("type", "licenseNumber", "isActive", "expiresAt"))
-        .include("consent", (c) => c.select("status"))
-    )
-    .include("signature", (s) =>
-      s.select("signatureHash", "signedAt", "imageCipher", "createdAt")
-    )
-    .orderBy((a) => a.createdAt.asc())
-    .all();
+interface EventCoreFields {
+  id: string;
+  fundingBody: string;
+  eventType: string;
+  startDate: unknown;
+  endDate: unknown;
+  durationHours: number | null;
+  overnightCount: number | null;
+  submissionDeadline: unknown;
+}
 
+function summarizeAttendances(ev: EventCoreFields, attendances: RawAttendanceRow[]) {
   const startIso = toIsoDate(ev.startDate);
   const endIso = toIsoDate(ev.endDate);
   const start = new Date(`${startIso}T00:00:00Z`);
@@ -121,12 +139,12 @@ export async function loadEventBundle(eventId: string, clubId: string) {
       if (!person.signatureCipher && a.signature.imageCipher) {
         person.signatureCipher = a.signature.imageCipher;
       }
-      if (!person.signatureHashPreview) {
+      if (!person.signatureHashPreview && a.signature.signatureHash) {
         person.signatureHashPreview = a.signature.signatureHash.substring(0, 8).toUpperCase();
         person.signedAt =
           a.signature.signedAt instanceof Date
             ? a.signature.signedAt.toISOString()
-            : String(a.signature.signedAt);
+            : String(a.signature.signedAt ?? "");
       }
     }
   }
@@ -151,7 +169,6 @@ export async function loadEventBundle(eventId: string, clubId: string) {
     for (const a of attendances) {
       if (a.participantType !== "PARTICIPANT" || !a.subsidyEligible) continue;
       expected += Number(a.subsidyRate);
-      // Bei zusammengefassten mehrtägigen Events genügt eine Unterschrift pro Person
       if (eligibleSet.has(a.participantId)) secured += Number(a.subsidyRate);
     }
   } else {
@@ -163,19 +180,104 @@ export async function loadEventBundle(eventId: string, clubId: string) {
     secured = eligibleSet.size * nights * program.rates.overnight;
   }
 
+  const signedPeople = peopleList.filter((p) => p.signedEntries > 0).length;
+
   return {
-    event: ev,
-    attendances,
-    people: peopleList,
+    peopleList,
     compliance,
     program,
     startIso,
     endIso,
-    days: eventDays(startIso, endIso),
+    signedPeople,
+    totalPeople: peopleList.length,
     subsidy: {
       expected: Math.round(expected * 100) / 100,
       secured: Math.round(secured * 100) / 100,
     },
+  };
+}
+
+export interface EventSummaryMetrics {
+  signedPeople: number;
+  totalPeople: number;
+  secured: number;
+  expected: number;
+  readyToSubmit: boolean;
+}
+
+export async function loadEventsMetrics(
+  events: EventCoreFields[]
+): Promise<Map<string, EventSummaryMetrics>> {
+  const result = new Map<string, EventSummaryMetrics>();
+  if (events.length === 0) return result;
+
+  const ids = events.map((e) => e.id);
+  const attendances = await db.orm.public.DailyAttendance
+    .where((a) => a.eventId.in(ids))
+    .select("id", "eventId", "participantId", "date", "participantType", "subsidyRate", "subsidyEligible")
+    .include("participant", (p) =>
+      p
+        .select("id", "firstName", "lastName", "dateOfBirth", "street", "zip", "city")
+        .include("licenses", (l) => l.select("type", "isActive", "expiresAt"))
+        .include("consent", (c) => c.select("status"))
+    )
+    .include("signature", (s) => s.select("id"))
+    .all();
+
+  const byEvent = new Map<string, RawAttendanceRow[]>();
+  for (const a of attendances) {
+    const arr = byEvent.get(a.eventId) ?? [];
+    arr.push(a);
+    byEvent.set(a.eventId, arr);
+  }
+
+  for (const ev of events) {
+    const summary = summarizeAttendances(ev, byEvent.get(ev.id) ?? []);
+    result.set(ev.id, {
+      signedPeople: summary.signedPeople,
+      totalPeople: summary.totalPeople,
+      secured: summary.subsidy.secured,
+      expected: summary.subsidy.expected,
+      readyToSubmit: summary.compliance.readyToSubmit,
+    });
+  }
+  return result;
+}
+
+export async function loadEventBundle(eventId: string, clubId: string) {
+  const ev = await db.orm.public.Event
+    .where({ id: eventId, clubId })
+    .include("club", (c) => c.select("id", "name", "street", "zip", "city", "email"))
+    .include("manager", (m) => m.select("id", "name"))
+    .first();
+  if (!ev) return null;
+
+  const attendances = await db.orm.public.DailyAttendance
+    .where({ eventId })
+    .include("participant", (p) =>
+      p
+        .select("id", "firstName", "lastName", "dateOfBirth", "street", "zip", "city", "email")
+        .include("licenses", (l) => l.select("type", "licenseNumber", "isActive", "expiresAt"))
+        .include("consent", (c) => c.select("status"))
+    )
+    .include("signature", (s) =>
+      s.select("signatureHash", "signedAt", "imageCipher", "createdAt")
+    )
+    .orderBy((a) => a.createdAt.asc())
+    .all();
+
+  const summary = summarizeAttendances(ev, attendances);
+
+  return {
+    event: ev,
+    attendances,
+    people: summary.peopleList,
+    compliance: summary.compliance,
+    program: summary.program,
+    startIso: summary.startIso,
+    endIso: summary.endIso,
+    days: eventDays(summary.startIso, summary.endIso),
+    subsidy: summary.subsidy,
   };
 }
 

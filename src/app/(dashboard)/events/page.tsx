@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Plus, Clock, Lock } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/prisma";
+import { loadEventsMetrics } from "@/lib/events/eventData";
 import { ClickableTableRow } from "@/components/ui/ClickableTableRow";
 import { badgeClasses, buttonClasses, panelClasses } from "@/components/ui/primitives";
 
@@ -33,6 +34,7 @@ async function EventsListContent() {
   const events = await eventsQuery
     .orderBy((e) => e.startDate.desc())
     .all();
+  const metricsMap = await loadEventsMetrics(events);
 
   if (events.length === 0) {
     return (
@@ -61,12 +63,21 @@ async function EventsListContent() {
               <th className="px-4 font-medium">Träger &amp; Art</th>
               <th className="px-4 font-medium">Zeitraum</th>
               <th className="px-4 font-medium">Frist / Status</th>
-              <th className="px-4 font-medium text-right">Zuschuss (vorl.)</th>
+              <th className="px-4 font-medium text-right">Unterschriften</th>
+              <th className="px-4 font-medium text-right">Zuschuss (gesichert)</th>
             </tr>
           </thead>
           <tbody>
             {events.map((ev) => {
               const daysLeft = getDaysRemaining(ev.submissionDeadline);
+              const m = metricsMap.get(ev.id) ?? {
+                signedPeople: 0,
+                totalPeople: 0,
+                secured: 0,
+                expected: Number(ev.calculatedTotal ?? 0),
+                readyToSubmit: false,
+              };
+              const allSigned = m.totalPeople > 0 && m.signedPeople === m.totalPeople;
               return (
                 <ClickableTableRow
                   key={ev.id}
@@ -112,8 +123,24 @@ async function EventsListContent() {
                       <span className="text-xs text-faint">—</span>
                     )}
                   </td>
-                  <td className="px-4 py-2 text-right font-medium tabular-nums text-fg whitespace-nowrap">
-                    {eur(Number(ev.calculatedTotal ?? 0))}
+                  <td className="px-4 py-2 text-right tabular-nums whitespace-nowrap">
+                    {m.totalPeople > 0 ? (
+                      <span className={allSigned ? "text-success font-medium" : "text-muted"}>
+                        {m.signedPeople} / {m.totalPeople}
+                      </span>
+                    ) : (
+                      <span className="text-faint">—</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-2 text-right tabular-nums whitespace-nowrap">
+                    <span className="font-medium text-fg">
+                      {eur(ev.submittedAt ? Number(ev.calculatedTotal ?? m.secured) : m.secured)}
+                    </span>
+                    {!ev.submittedAt && m.expected > m.secured && (
+                      <span className="block text-xs text-muted">
+                        max. {eur(m.expected)}
+                      </span>
+                    )}
                   </td>
                 </ClickableTableRow>
               );

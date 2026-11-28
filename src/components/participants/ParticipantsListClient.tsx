@@ -51,12 +51,17 @@ export function ParticipantsListClient({
   const [municipality, setMunicipality] = useState<MunicipalityValue>("ALL");
   const [ageRange, setAgeRange] = useState<AgeRangeValue>("ALL");
   const [busy, setBusy] = useState(false);
+  const [sendingId, setSendingId] = useState<string | null>(null);
   const [mailFeedback, setMailFeedback] = useState<{
     tone: "ok" | "warn" | "err";
     msg: string;
     links?: Array<{ participantId: string; name: string; email: string; consentUrl: string }>;
   } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const missingConsentTotal = participants.filter(
+    (p) => p.age < 16 && p.consentStatus !== "GRANTED"
+  ).length;
 
   const q = query.trim().toLowerCase();
 
@@ -88,11 +93,12 @@ export function ParticipantsListClient({
     (p) => p.age < 16 && p.consentStatus !== "GRANTED" && !p.email
   );
 
-  async function handleBulkConsentMail() {
+  async function sendConsentMails(ids: string[], singleName?: string) {
     setBusy(true);
     setMailFeedback(null);
-    const res = await sendConsentReminderBulk(filtered.map((p) => p.id));
+    const res = await sendConsentReminderBulk(ids);
     setBusy(false);
+    setSendingId(null);
 
     if (res.error) {
       setMailFeedback({ tone: "err", msg: res.error });
@@ -101,24 +107,37 @@ export function ParticipantsListClient({
     if (res.links.length === 0) {
       setMailFeedback({
         tone: "warn",
-        msg: "Bei den gefilterten U16-Mitgliedern ist keine E-Mail-Adresse hinterlegt.",
+        msg: singleName
+          ? `Bei ${singleName} ist keine E-Mail-Adresse hinterlegt.`
+          : "Bei den gefilterten U16-Mitgliedern ist keine E-Mail-Adresse hinterlegt.",
       });
       return;
     }
     if (res.mailConfigured) {
       setMailFeedback({
         tone: "ok",
-        msg: `${res.sentCount} Rundmail(s) an die Eltern verschickt${
-          res.skippedNoEmail ? ` (${res.skippedNoEmail} ohne E-Mail)` : ""
-        }.`,
+        msg: singleName
+          ? `Einwilligungs-Mail für ${singleName} an die Eltern verschickt.`
+          : `${res.sentCount} Rundmail(s) an die Eltern verschickt${
+              res.skippedNoEmail ? ` (${res.skippedNoEmail} ohne E-Mail)` : ""
+            }.`,
       });
     } else {
       setMailFeedback({
         tone: "warn",
-        msg: `Keine E-Mail versendet: Es ist noch kein E-Mail-Anbieter (RESEND_API_KEY oder SMTP_*) in .env konfiguriert. ${res.links.length} Einmal-Link(s) wurden unten erzeugt:`,
+        msg: `Keine E-Mail versendet: Es ist noch kein E-Mail-Anbieter (RESEND_API_KEY oder SMTP_*) konfiguriert. ${res.links.length} Einmal-Link(s) wurden unten erzeugt:`,
         links: res.links,
       });
     }
+  }
+
+  async function handleBulkConsentMail() {
+    await sendConsentMails(filtered.map((p) => p.id));
+  }
+
+  async function handleSingleConsentMail(p: ParticipantListItem) {
+    setSendingId(p.id);
+    await sendConsentMails([p.id], `${p.firstName} ${p.lastName}`);
   }
 
   async function copyLink(id: string, url: string) {
@@ -157,8 +176,27 @@ export function ParticipantsListClient({
             <option value="ALL">Alle Mitglieder</option>
             <option value="MUNICIPALITY">Filter: Landkreis / Gebiet</option>
             <option value="AGE">Filter: Alter</option>
-            <option value="U16_NO_CONSENT">Filter: U16 ohne Einwilligung</option>
+            <option value="U16_NO_CONSENT">Filter: Einwilligung fehlt</option>
           </select>
+
+          {missingConsentTotal > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setCategory((prev) => (prev === "U16_NO_CONSENT" ? "ALL" : "U16_NO_CONSENT"));
+                setMailFeedback(null);
+              }}
+              className={cn(
+                "h-8 px-2.5 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30",
+                category === "U16_NO_CONSENT"
+                  ? "border-accent bg-accent-soft text-accent"
+                  : "border-border bg-surface text-muted hover:bg-subtle hover:text-fg"
+              )}
+            >
+              <ShieldAlert className="size-3.5" strokeWidth={1.75} />
+              Einwilligung fehlt ({missingConsentTotal})
+            </button>
+          )}
 
           {category === "MUNICIPALITY" && (
             <select
@@ -304,13 +342,34 @@ export function ParticipantsListClient({
                   </td>
                   <td className="px-4 py-2 whitespace-nowrap">
                     {p.age < 16 && p.consentStatus !== "GRANTED" ? (
-                      <span
-                        title="U16-Einwilligung fehlt noch"
-                        className={badgeClasses("warning")}
-                      >
-                        <ShieldAlert className="size-3" strokeWidth={1.75} />
-                        Einwilligung offen
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span
+                          title="U16-Einwilligung fehlt noch"
+                          className={badgeClasses("warning")}
+                        >
+                          <ShieldAlert className="size-3" strokeWidth={1.75} />
+                          Einwilligung offen
+                        </span>
+                        {p.email ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleSingleConsentMail(p)}
+                            title={`Eltern-Einwilligung per E-Mail an ${p.email} anfordern`}
+                            className={buttonClasses("secondary", "h-7 px-2 text-xs")}
+                          >
+                            <Mail className="size-3.5" strokeWidth={1.75} />
+                            {sendingId === p.id ? "Sendet…" : "Mail"}
+                          </button>
+                        ) : (
+                          <Link
+                            href={`/participants/${p.id}`}
+                            className="text-xs text-muted hover:text-accent hover:underline"
+                          >
+                            E-Mail fehlt
+                          </Link>
+                        )}
+                      </div>
                     ) : (
                       <span className="text-xs text-faint">—</span>
                     )}
