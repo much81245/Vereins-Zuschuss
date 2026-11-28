@@ -168,7 +168,7 @@ export function AttendanceBoardClient({
         /* ignore transient network errors */
       }
     };
-    const timer = window.setInterval(poll, 4000);
+    const timer = window.setInterval(poll, 8000);
     return () => {
       active = false;
       window.clearInterval(timer);
