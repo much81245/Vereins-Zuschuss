@@ -3,7 +3,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Search, ShieldAlert, Award, ChevronRight, Mail, MailX, Copy, Check } from "lucide-react";
+import { Search, ShieldAlert, Award, ChevronRight, Mail, MailX, Copy, Check, X } from "lucide-react";
 import { sendConsentReminderBulk } from "@/actions/participant.actions";
 import {
   badgeClasses,
@@ -11,7 +11,6 @@ import {
   cn,
   inputClasses,
   panelClasses,
-  selectClasses,
 } from "@/components/ui/primitives";
 
 export interface ParticipantListItem {
@@ -28,17 +27,36 @@ export interface ParticipantListItem {
   licenseCount: number;
 }
 
-type FilterCategory = "ALL" | "MUNICIPALITY" | "AGE" | "U16_NO_CONSENT" | "NO_EMAIL";
-type MunicipalityValue = "ALL" | "STADT_MUENCHEN" | "LANDKREIS" | "OTHER";
-type AgeRangeValue = "ALL" | "U16" | "6_11" | "12_15" | "16_22" | "23_PLUS";
+type MunicipalityValue = "STADT_MUENCHEN" | "LANDKREIS" | "OTHER";
+type AgeRangeValue = "U16" | "6_11" | "12_15" | "16_22" | "23_PLUS";
+
+const MUNICIPALITY_OPTIONS: ReadonlyArray<{ value: MunicipalityValue; label: string }> = [
+  { value: "STADT_MUENCHEN", label: "München (MSJ)" },
+  { value: "LANDKREIS", label: "Landkreis (KJR)" },
+  { value: "OTHER", label: "Sonstige" },
+];
+
+const AGE_OPTIONS: ReadonlyArray<{ value: AgeRangeValue; label: string }> = [
+  { value: "U16", label: "U16" },
+  { value: "6_11", label: "6–11 J." },
+  { value: "12_15", label: "12–15 J." },
+  { value: "16_22", label: "16–22 J." },
+  { value: "23_PLUS", label: "23+ J." },
+];
 
 function matchesAgeRange(age: number, range: AgeRangeValue): boolean {
-  if (range === "ALL") return true;
   if (range === "U16") return age < 16;
   if (range === "6_11") return age >= 6 && age <= 11;
   if (range === "12_15") return age >= 12 && age <= 15;
   if (range === "16_22") return age >= 16 && age <= 22;
   return age >= 23;
+}
+
+function toggleInSet<T>(prev: Set<T>, value: T): Set<T> {
+  const next = new Set(prev);
+  if (next.has(value)) next.delete(value);
+  else next.add(value);
+  return next;
 }
 
 export function ParticipantsListClient({
@@ -47,9 +65,10 @@ export function ParticipantsListClient({
   participants: ParticipantListItem[];
 }) {
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState<FilterCategory>("ALL");
-  const [municipality, setMunicipality] = useState<MunicipalityValue>("ALL");
-  const [ageRange, setAgeRange] = useState<AgeRangeValue>("ALL");
+  const [onlyMissingConsent, setOnlyMissingConsent] = useState(false);
+  const [onlyNoEmail, setOnlyNoEmail] = useState(false);
+  const [municipalities, setMunicipalities] = useState<Set<MunicipalityValue>>(new Set());
+  const [ageRanges, setAgeRanges] = useState<Set<AgeRangeValue>>(new Set());
   const [busy, setBusy] = useState(false);
   const [sendingId, setSendingId] = useState<string | null>(null);
   const [mailFeedback, setMailFeedback] = useState<{
@@ -64,21 +83,34 @@ export function ParticipantsListClient({
   ).length;
   const noEmailTotal = participants.filter((p) => !p.email).length;
 
+  const hasActiveFilters =
+    onlyMissingConsent || onlyNoEmail || municipalities.size > 0 || ageRanges.size > 0;
+
   const q = query.trim().toLowerCase();
 
   const filtered = participants.filter((p) => {
-    if (category === "MUNICIPALITY" && municipality !== "ALL") {
-      const type =
+    if (onlyMissingConsent && !(p.age < 16 && p.consentStatus !== "GRANTED")) {
+      return false;
+    }
+    if (onlyNoEmail && p.email) {
+      return false;
+    }
+    if (municipalities.size > 0) {
+      const type: MunicipalityValue =
         p.municipalityType === "STADT_MUENCHEN" || p.municipalityType === "LANDKREIS"
           ? p.municipalityType
           : "OTHER";
-      if (type !== municipality) return false;
-    } else if (category === "AGE" && !matchesAgeRange(p.age, ageRange)) {
-      return false;
-    } else if (category === "U16_NO_CONSENT") {
-      if (!(p.age < 16 && p.consentStatus !== "GRANTED")) return false;
-    } else if (category === "NO_EMAIL") {
-      if (p.email) return false;
+      if (!municipalities.has(type)) return false;
+    }
+    if (ageRanges.size > 0) {
+      let anyMatch = false;
+      for (const r of ageRanges) {
+        if (matchesAgeRange(p.age, r)) {
+          anyMatch = true;
+          break;
+        }
+      }
+      if (!anyMatch) return false;
     }
 
     if (!q) return true;
@@ -88,6 +120,14 @@ export function ParticipantsListClient({
       p.city.toLowerCase().includes(q)
     );
   });
+
+  function clearFilters() {
+    setOnlyMissingConsent(false);
+    setOnlyNoEmail(false);
+    setMunicipalities(new Set());
+    setAgeRanges(new Set());
+    setMailFeedback(null);
+  }
 
   const u16WithEmail = filtered.filter(
     (p) => p.age < 16 && p.consentStatus !== "GRANTED" && Boolean(p.email)
@@ -149,6 +189,14 @@ export function ParticipantsListClient({
     setTimeout(() => setCopiedId((c) => (c === id ? null : c)), 1500);
   }
 
+  const chipCls = (active: boolean) =>
+    cn(
+      "h-7 px-2.5 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 whitespace-nowrap",
+      active
+        ? "border-accent bg-accent-soft text-accent"
+        : "border-border bg-surface text-muted hover:bg-subtle hover:text-fg"
+    );
+
   return (
     <div className={`${panelClasses} overflow-visible`}>
       <div className="p-4 border-b border-border space-y-3">
@@ -167,35 +215,32 @@ export function ParticipantsListClient({
             />
           </div>
 
-          <select
-            aria-label="Filterkategorie"
-            value={category}
-            onChange={(e) => {
-              setCategory(e.target.value as FilterCategory);
-              setMailFeedback(null);
-            }}
-            className={selectClasses}
-          >
-            <option value="ALL">Alle Mitglieder</option>
-            <option value="MUNICIPALITY">Filter: Landkreis / Gebiet</option>
-            <option value="AGE">Filter: Alter</option>
-            <option value="U16_NO_CONSENT">Filter: Einwilligung fehlt</option>
-            <option value="NO_EMAIL">Filter: Keine E-Mail</option>
-          </select>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className={buttonClasses("ghost", "text-xs")}
+            >
+              <X className="size-3.5" strokeWidth={1.75} />
+              Zurücksetzen
+            </button>
+          )}
 
+          <span className="text-xs font-medium text-muted ml-auto shrink-0 tabular-nums">
+            {filtered.length} / {participants.length}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
           {missingConsentTotal > 0 && (
             <button
               type="button"
+              aria-pressed={onlyMissingConsent}
               onClick={() => {
-                setCategory((prev) => (prev === "U16_NO_CONSENT" ? "ALL" : "U16_NO_CONSENT"));
+                setOnlyMissingConsent((v) => !v);
                 setMailFeedback(null);
               }}
-              className={cn(
-                "h-8 px-2.5 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30",
-                category === "U16_NO_CONSENT"
-                  ? "border-accent bg-accent-soft text-accent"
-                  : "border-border bg-surface text-muted hover:bg-subtle hover:text-fg"
-              )}
+              className={chipCls(onlyMissingConsent)}
             >
               <ShieldAlert className="size-3.5" strokeWidth={1.75} />
               Einwilligung fehlt ({missingConsentTotal})
@@ -205,58 +250,51 @@ export function ParticipantsListClient({
           {noEmailTotal > 0 && (
             <button
               type="button"
-              onClick={() => {
-                setCategory((prev) => (prev === "NO_EMAIL" ? "ALL" : "NO_EMAIL"));
-                setMailFeedback(null);
-              }}
-              className={cn(
-                "h-8 px-2.5 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30",
-                category === "NO_EMAIL"
-                  ? "border-accent bg-accent-soft text-accent"
-                  : "border-border bg-surface text-muted hover:bg-subtle hover:text-fg"
-              )}
+              aria-pressed={onlyNoEmail}
+              onClick={() => setOnlyNoEmail((v) => !v)}
+              className={chipCls(onlyNoEmail)}
             >
               <MailX className="size-3.5" strokeWidth={1.75} />
               Keine E-Mail ({noEmailTotal})
             </button>
           )}
 
-          {category === "MUNICIPALITY" && (
-            <select
-              aria-label="Landkreis oder Gebiet wählen"
-              value={municipality}
-              onChange={(e) => setMunicipality(e.target.value as MunicipalityValue)}
-              className={selectClasses}
-            >
-              <option value="ALL">Alle Gebiete</option>
-              <option value="STADT_MUENCHEN">Stadt München (MSJ)</option>
-              <option value="LANDKREIS">Landkreis München (KJR)</option>
-              <option value="OTHER">Sonstige Wohnorte</option>
-            </select>
-          )}
+          <span className="h-4 w-px bg-border mx-1 hidden sm:inline-block" aria-hidden="true" />
 
-          {category === "AGE" && (
-            <select
-              aria-label="Altersgruppe wählen"
-              value={ageRange}
-              onChange={(e) => setAgeRange(e.target.value as AgeRangeValue)}
-              className={selectClasses}
-            >
-              <option value="ALL">Alle Altersgruppen</option>
-              <option value="U16">Unter 16 Jahre</option>
-              <option value="6_11">6–11 Jahre</option>
-              <option value="12_15">12–15 Jahre</option>
-              <option value="16_22">16–22 Jahre</option>
-              <option value="23_PLUS">Ab 23 Jahre</option>
-            </select>
-          )}
+          {MUNICIPALITY_OPTIONS.map((opt) => {
+            const active = municipalities.has(opt.value);
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setMunicipalities((prev) => toggleInSet(prev, opt.value))}
+                className={chipCls(active)}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
 
-          <span className="text-xs font-medium text-muted ml-auto shrink-0 tabular-nums">
-            {filtered.length} / {participants.length}
-          </span>
+          <span className="h-4 w-px bg-border mx-1 hidden sm:inline-block" aria-hidden="true" />
+
+          {AGE_OPTIONS.map((opt) => {
+            const active = ageRanges.has(opt.value);
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setAgeRanges((prev) => toggleInSet(prev, opt.value))}
+                className={chipCls(active)}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
         </div>
 
-        {category === "U16_NO_CONSENT" && filtered.length > 0 && (
+        {onlyMissingConsent && filtered.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-warning/30 bg-warning/10 px-3 py-2">
             <p className="text-xs text-warning tabular-nums">
               {filtered.length} unter 16 ohne Einwilligung
@@ -382,7 +420,7 @@ export function ParticipantsListClient({
                               Einwilligung offen
                             </span>
                           )}
-                          {needsConsent && p.email && category === "U16_NO_CONSENT" && (
+                          {needsConsent && p.email && onlyMissingConsent && (
                             <button
                               type="button"
                               disabled={busy}
