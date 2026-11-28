@@ -150,7 +150,7 @@ export function ParticipantsListClient({
   }
 
   return (
-    <div className={`${panelClasses} overflow-hidden`}>
+    <div className={`${panelClasses} overflow-visible`}>
       <div className="p-4 border-b border-border space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative flex-1 min-w-[200px]">
@@ -382,7 +382,7 @@ export function ParticipantsListClient({
                               Einwilligung offen
                             </span>
                           )}
-                          {needsConsent && p.email && (
+                          {needsConsent && p.email && category === "U16_NO_CONSENT" && (
                             <button
                               type="button"
                               disabled={busy}
