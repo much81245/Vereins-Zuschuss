@@ -23,10 +23,10 @@ jobs:
 
       - name: Check VERCEL_TOKEN secret
         env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN || secrets.VERCEL }}
         run: |
           if [ -z "$VERCEL_TOKEN" ]; then
-            echo "::error::Secret VERCEL_TOKEN fehlt. Bitte unter Repo Settings -> Secrets and variables -> Actions anlegen."
+            echo "::error::Secret VERCEL_TOKEN (oder VERCEL) fehlt. Bitte unter Repo Settings -> Secrets and variables -> Actions anlegen."
             exit 1
           fi
 
@@ -37,5 +37,5 @@ jobs:
 
       - name: Deploy to Vercel Production
         env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN || secrets.VERCEL }}
         run: npx --yes vercel@latest deploy --prod --yes --token="$VERCEL_TOKEN"
