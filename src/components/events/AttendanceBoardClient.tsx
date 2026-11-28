@@ -90,12 +90,14 @@ export function AttendanceBoardClient({
   isLocked,
   rows,
   pool,
+  missingSupervisors = 0,
 }: {
   eventId: string;
   days: string[];
   isLocked: boolean;
   rows: EventPersonRow[];
   pool: PoolPerson[];
+  missingSupervisors?: number;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -460,6 +462,11 @@ export function AttendanceBoardClient({
                   <span className="text-sm font-semibold text-fg tabular-nums">
                     {role === "SUPERVISOR" ? "Betreuende / Übungsleitende" : "Teilnehmende"} (
                     {list.length})
+                    {role === "SUPERVISOR" && missingSupervisors > 0 && (
+                      <span className="ml-1.5 text-xs font-medium text-warning">
+                        ({missingSupervisors} {missingSupervisors === 1 ? "fehlt" : "fehlen"})
+                      </span>
+                    )}
                   </span>
                 </div>
                 {list.length === 0 ? (

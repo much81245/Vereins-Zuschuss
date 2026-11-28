@@ -78,6 +78,14 @@ async function EventDetailContent({ eventId }: { eventId: string }) {
 
   const nParticipants = people.filter((p) => p.role === "PARTICIPANT").length;
   const nSupervisors = people.filter((p) => p.role === "SUPERVISOR").length;
+  const nLicensedSupervisors = people.filter(
+    (p) => p.role === "SUPERVISOR" && p.hasAcceptedLicense
+  ).length;
+  const requiredSupervisors =
+    nParticipants > 0
+      ? Math.max(1, Math.ceil(nParticipants / program.limits.participantsPerSupervisor))
+      : 0;
+  const missingSupervisors = Math.max(0, requiredSupervisors - nLicensedSupervisors);
 
   return (
     <div className="space-y-8">
@@ -172,6 +180,11 @@ async function EventDetailContent({ eventId }: { eventId: string }) {
           </p>
           <p className="mt-1 text-xs text-muted tabular-nums">
             {nSupervisors} Betreuende
+            {missingSupervisors > 0 && (
+              <span className="ml-1.5 text-warning font-medium">
+                ({missingSupervisors} {missingSupervisors === 1 ? "fehlt" : "fehlen"})
+              </span>
+            )}
           </p>
         </div>
 
@@ -196,6 +209,7 @@ async function EventDetailContent({ eventId }: { eventId: string }) {
         isLocked={ev.isLocked}
         rows={rows}
         pool={pool}
+        missingSupervisors={missingSupervisors}
       />
     </div>
   );
