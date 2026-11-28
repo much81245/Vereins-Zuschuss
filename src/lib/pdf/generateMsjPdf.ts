@@ -109,12 +109,13 @@ function drawImageInBox(
   img: PDFImage,
   box: { x: number; y: number; width: number; height: number }
 ) {
-  const pad = 1.5;
-  const scale = Math.min((box.width - pad * 2) / img.width, (box.height - pad * 2) / img.height);
+  const padX = 1;
+  const padY = 0.25;
+  const scale = Math.min((box.width - padX * 2) / img.width, (box.height - padY * 2) / img.height);
   const w = img.width * scale;
   const h = img.height * scale;
   page.drawImage(img, {
-    x: box.x + pad,
+    x: box.x + Math.max(padX, Math.min(8, (box.width - w) / 4)),
     y: box.y + (box.height - h) / 2,
     width: w,
     height: h,
@@ -244,8 +245,8 @@ async function drawGeneratedTable(
   font: PDFFont,
   fontBold: PDFFont
 ) {
-  const rowH = 17;
-  const perPage = 26;
+  const rowH = 22;
+  const perPage = 20;
   for (let offset = 0; offset < Math.max(rows.length, 1); offset += perPage) {
     const page = pdfDoc.addPage(A4_LANDSCAPE);
     drawText(page, "Teilnahmeliste für überfachliche Maßnahmen", 34, 550, fontBold, 15);

@@ -30,14 +30,14 @@ function strokePath(points: StrokePoint[], size = 4): Path2D | null {
 export function strokesToPng(strokes: Stroke[]): string | undefined {
   const pts = strokes.flatMap((s) => s.points);
   if (pts.length === 0) return undefined;
-  const pad = 8;
+  const pad = 4;
   const minX = Math.min(...pts.map((p) => p.x)) - pad;
   const minY = Math.min(...pts.map((p) => p.y)) - pad;
   const maxX = Math.max(...pts.map((p) => p.x)) + pad;
   const maxY = Math.max(...pts.map((p) => p.y)) + pad;
   const w = Math.max(20, maxX - minX);
   const h = Math.max(20, maxY - minY);
-  const scale = Math.min(2, 600 / w);
+  const scale = Math.min(3, Math.max(1.5, 600 / w));
 
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(w * scale);
@@ -48,7 +48,7 @@ export function strokesToPng(strokes: Stroke[]): string | undefined {
   ctx.translate(-minX, -minY);
   ctx.fillStyle = INK;
   for (const s of strokes) {
-    const path = strokePath(s.points, 4.5);
+    const path = strokePath(s.points, 6.5);
     if (path) ctx.fill(path);
   }
   return canvas.toDataURL("image/png");
@@ -92,6 +92,8 @@ type Props = AttendanceProps | CaptureProps | RemoteProps;
 export function SignatureCanvas(props: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [strokes, setStrokes] = useState<Stroke[]>([]);
+  const strokesRef = useRef<Stroke[]>([]);
+  const canvasSizeRef = useRef<{ width: number; height: number } | null>(null);
   const currentStroke = useRef<StrokePoint[]>([]);
   const isDrawing = useRef(false);
   const [isPending, setIsPending] = useState(false);
@@ -99,29 +101,68 @@ export function SignatureCanvas(props: Props) {
   const strokeStartTime = useRef<number>(0);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    const dpr = window.devicePixelRatio ?? 1;
-    const rect = canvas.getBoundingClientRect();
-    canvas.width = rect.width * dpr;
-    canvas.height = rect.height * dpr;
-    ctx.scale(dpr, dpr);
-  }, []);
+    strokesRef.current = strokes;
+  }, [strokes]);
 
   const redraw = useCallback((all: StrokePoint[][]) => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
     const dpr = window.devicePixelRatio ?? 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
     ctx.fillStyle = INK;
     for (const pts of all) {
-      const path = strokePath(pts);
+      const path = strokePath(pts, 4.5);
       if (path) ctx.fill(path);
     }
   }, []);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    function syncSize() {
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width < 10 || rect.height < 10) return;
+
+      const prev = canvasSizeRef.current;
+      let nextStrokes = strokesRef.current;
+
+      if (
+        prev &&
+        prev.width > 0 &&
+        prev.height > 0 &&
+        (Math.abs(prev.width - rect.width) > 1 || Math.abs(prev.height - rect.height) > 1) &&
+        nextStrokes.length > 0
+      ) {
+        const sx = rect.width / prev.width;
+        const sy = rect.height / prev.height;
+        nextStrokes = nextStrokes.map((s) => ({
+          ...s,
+          points: s.points.map((pt) => ({ ...pt, x: pt.x * sx, y: pt.y * sy })),
+        }));
+        strokesRef.current = nextStrokes;
+        setStrokes(nextStrokes);
+      }
+
+      const dpr = window.devicePixelRatio ?? 1;
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      canvasSizeRef.current = { width: rect.width, height: rect.height };
+      redraw(nextStrokes.map((s) => s.points));
+    }
+
+    syncSize();
+    const ro = new ResizeObserver(syncSize);
+    ro.observe(canvas);
+    window.addEventListener("orientationchange", syncSize);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("orientationchange", syncSize);
+    };
+  }, [redraw]);
 
   const pointFrom = (e: React.PointerEvent<HTMLCanvasElement>): StrokePoint => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -238,19 +279,21 @@ export function SignatureCanvas(props: Props) {
         <canvas
           ref={canvasRef}
           data-testid="signature-canvas"
-          className="w-full touch-none cursor-crosshair"
-          style={{ height: "180px" }}
+          className="w-full h-36 sm:h-44 touch-none cursor-crosshair block"
           onPointerDown={handleDown}
           onPointerMove={handleMove}
           onPointerUp={handleUp}
           onPointerCancel={handleUp}
           onPointerLeave={handleUp}
         />
-        <div className="absolute left-6 right-6 bottom-8 border-b border-border-strong pointer-events-none" />
+        <div className="absolute left-6 right-6 bottom-6 border-b border-border-strong pointer-events-none" />
         {strokes.length === 0 && (
-          <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+          <div className="absolute inset-0 flex flex-col items-center justify-center px-4 text-center pointer-events-none gap-1">
             <span className="text-faint text-sm">
               Hier mit Finger, Stift oder Maus unterschreiben
+            </span>
+            <span className="text-faint text-xs sm:hidden">
+              Tipp: Handy für eine breite Unterschrift gerne quer drehen
             </span>
           </div>
         )}

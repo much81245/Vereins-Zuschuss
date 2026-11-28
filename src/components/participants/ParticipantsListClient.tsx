@@ -28,7 +28,7 @@ export interface ParticipantListItem {
   licenseCount: number;
 }
 
-type FilterCategory = "ALL" | "MUNICIPALITY" | "AGE" | "U16_NO_CONSENT";
+type FilterCategory = "ALL" | "MUNICIPALITY" | "AGE" | "U16_NO_CONSENT" | "NO_EMAIL";
 type MunicipalityValue = "ALL" | "STADT_MUENCHEN" | "LANDKREIS" | "OTHER";
 type AgeRangeValue = "ALL" | "U16" | "6_11" | "12_15" | "16_22" | "23_PLUS";
 
@@ -62,6 +62,7 @@ export function ParticipantsListClient({
   const missingConsentTotal = participants.filter(
     (p) => p.age < 16 && p.consentStatus !== "GRANTED"
   ).length;
+  const noEmailTotal = participants.filter((p) => !p.email).length;
 
   const q = query.trim().toLowerCase();
 
@@ -76,6 +77,8 @@ export function ParticipantsListClient({
       return false;
     } else if (category === "U16_NO_CONSENT") {
       if (!(p.age < 16 && p.consentStatus !== "GRANTED")) return false;
+    } else if (category === "NO_EMAIL") {
+      if (p.email) return false;
     }
 
     if (!q) return true;
@@ -177,6 +180,7 @@ export function ParticipantsListClient({
             <option value="MUNICIPALITY">Filter: Landkreis / Gebiet</option>
             <option value="AGE">Filter: Alter</option>
             <option value="U16_NO_CONSENT">Filter: Einwilligung fehlt</option>
+            <option value="NO_EMAIL">Filter: Keine E-Mail</option>
           </select>
 
           {missingConsentTotal > 0 && (
@@ -195,6 +199,25 @@ export function ParticipantsListClient({
             >
               <ShieldAlert className="size-3.5" strokeWidth={1.75} />
               Einwilligung fehlt ({missingConsentTotal})
+            </button>
+          )}
+
+          {noEmailTotal > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setCategory((prev) => (prev === "NO_EMAIL" ? "ALL" : "NO_EMAIL"));
+                setMailFeedback(null);
+              }}
+              className={cn(
+                "h-8 px-2.5 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30",
+                category === "NO_EMAIL"
+                  ? "border-accent bg-accent-soft text-accent"
+                  : "border-border bg-surface text-muted hover:bg-subtle hover:text-fg"
+              )}
+            >
+              <MailX className="size-3.5" strokeWidth={1.75} />
+              Keine E-Mail ({noEmailTotal})
             </button>
           )}
 
@@ -321,18 +344,20 @@ export function ParticipantsListClient({
                   className="h-10 border-b border-border last:border-b-0 hover:bg-subtle transition-colors duration-150"
                 >
                   <td className="px-4 py-2">
-                    <Link
-                      href={`/participants/${p.id}`}
-                      className="font-medium text-fg hover:text-accent transition-colors duration-150"
-                    >
-                      {p.lastName}, {p.firstName}
-                    </Link>
-                    {p.licenseCount > 0 && (
-                      <span className={badgeClasses("neutral", "ml-2")}>
-                        <Award className="size-3" strokeWidth={1.75} />
-                        Lizenz ({p.licenseCount})
-                      </span>
-                    )}
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Link
+                        href={`/participants/${p.id}`}
+                        className="font-medium text-fg hover:text-accent transition-colors duration-150 truncate"
+                      >
+                        {p.lastName}, {p.firstName}
+                      </Link>
+                      {p.licenseCount > 0 && (
+                        <span className={badgeClasses("neutral", "shrink-0 whitespace-nowrap")}>
+                          <Award className="size-3" strokeWidth={1.75} />
+                          Lizenz{p.licenseCount > 1 ? ` (${p.licenseCount})` : ""}
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="px-4 py-2 text-xs text-muted whitespace-nowrap">
                     {p.zip} {p.city}
@@ -341,45 +366,52 @@ export function ParticipantsListClient({
                     {p.age} J. ({p.dateOfBirth})
                   </td>
                   <td className="px-4 py-2 whitespace-nowrap">
-                    {p.age < 16 && p.consentStatus !== "GRANTED" ? (
-                      <div className="flex items-center gap-2">
-                        <span
-                          title="U16-Einwilligung fehlt noch"
-                          className={badgeClasses("warning")}
-                        >
-                          <ShieldAlert className="size-3" strokeWidth={1.75} />
-                          Einwilligung offen
-                        </span>
-                        {p.email ? (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => handleSingleConsentMail(p)}
-                            title={`Eltern-Einwilligung per E-Mail an ${p.email} anfordern`}
-                            className={buttonClasses("secondary", "h-7 px-2 text-xs")}
-                          >
-                            <Mail className="size-3.5" strokeWidth={1.75} />
-                            {sendingId === p.id ? "Sendet…" : "Mail"}
-                          </button>
-                        ) : (
-                          <Link
-                            href={`/participants/${p.id}`}
-                            aria-label={`Keine E-Mail-Adresse bei ${p.firstName} ${p.lastName} hinterlegt`}
-                            className="relative inline-flex items-center justify-center rounded-sm p-1 text-muted hover:text-fg hover:bg-subtle transition-colors duration-150 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
-                          >
-                            <MailX className="size-4" strokeWidth={1.75} />
+                    {(() => {
+                      const needsConsent = p.age < 16 && p.consentStatus !== "GRANTED";
+                      if (!needsConsent && p.email) {
+                        return <span className="text-xs text-faint">—</span>;
+                      }
+                      return (
+                        <div className="flex items-center gap-2">
+                          {needsConsent && (
                             <span
-                              role="tooltip"
-                              className="pointer-events-none absolute right-0 bottom-full mb-1.5 z-30 w-56 rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs text-fg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-visible:opacity-100 group-focus-visible:visible transition-opacity duration-150 whitespace-normal"
+                              title="U16-Einwilligung fehlt noch"
+                              className={badgeClasses("warning")}
                             >
-                              Keine E-Mail hinterlegt – klicken, um eine Adresse zu ergänzen.
+                              <ShieldAlert className="size-3" strokeWidth={1.75} />
+                              Einwilligung offen
                             </span>
-                          </Link>
-                        )}
-                      </div>
-                    ) : (
-                      <span className="text-xs text-faint">—</span>
-                    )}
+                          )}
+                          {needsConsent && p.email && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleSingleConsentMail(p)}
+                              title={`Eltern-Einwilligung per E-Mail an ${p.email} anfordern`}
+                              className={buttonClasses("secondary", "h-7 px-2 text-xs")}
+                            >
+                              <Mail className="size-3.5" strokeWidth={1.75} />
+                              {sendingId === p.id ? "Sendet…" : "Mail"}
+                            </button>
+                          )}
+                          {!p.email && (
+                            <Link
+                              href={`/participants/${p.id}`}
+                              aria-label={`Keine E-Mail-Adresse bei ${p.firstName} ${p.lastName} hinterlegt`}
+                              className="relative inline-flex items-center justify-center rounded-sm p-1 text-muted hover:text-fg hover:bg-subtle transition-colors duration-150 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
+                            >
+                              <MailX className="size-4" strokeWidth={1.75} />
+                              <span
+                                role="tooltip"
+                                className="pointer-events-none absolute right-0 bottom-full mb-1.5 z-30 w-60 rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs text-fg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-visible:opacity-100 group-focus-visible:visible transition-opacity duration-150 whitespace-normal"
+                              >
+                                Keine E-Mail hinterlegt – für Unterschriften- oder Einwilligungs-Links im Profil ergänzen.
+                              </span>
+                            </Link>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </td>
                   <td className="px-4 py-2 text-right">
                     <Link

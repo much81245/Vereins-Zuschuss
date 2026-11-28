@@ -20,35 +20,47 @@ import { fakeStrokes, strokesToPngDataUrl } from "./lib/signaturePng";
 
 const INVITE = "ZV-DEMO26";
 
-const KIDS: Array<[string, string, string, string, string, string, string?]> = [
-  // Vorname, Nachname, Geburtsdatum, Straße, PLZ, Ort, Erziehungsberechtigte/r
-  ["Mia", "Huber", "2014-03-12", "Leopoldstraße 41", "80802", "München", "Andrea Huber"],
-  ["Ben", "Wagner", "2013-07-05", "Rosenheimer Str. 112", "81669", "München", "Thomas Wagner"],
-  ["Emma", "Bauer", "2015-01-22", "Fraunhoferstraße 8", "80469", "München", "Julia Bauer"],
-  ["Paul", "Schmid", "2012-11-30", "Dachauer Str. 200", "80637", "München", "Stefan Schmid"],
-  ["Lea", "Maier", "2014-09-18", "Belgradstraße 15", "80796", "München", "Katrin Maier"],
-  ["Jonas", "Fischer", "2013-02-02", "Lindwurmstraße 77", "80337", "München", "Markus Fischer"],
-  ["Sophie", "Weber", "2016-05-27", "Wasserburger Landstr. 3", "81825", "München", "Nina Weber"],
-  ["Luis", "Gruber", "2012-08-09", "Ottobrunner Str. 60", "81737", "München", "Peter Gruber"],
-  ["Hannah", "Hofmann", "2015-12-01", "Schleißheimer Str. 300", "80809", "München", "Eva Hofmann"],
-  ["Felix", "Koch", "2014-04-14", "Fürstenrieder Str. 155", "81377", "München", "Daniel Koch"],
-  ["Lina", "Richter", "2013-10-03", "Kistlerhofstraße 70", "81379", "München", "Sandra Richter"],
-  ["Noah", "Wolf", "2015-06-21", "Hauptstraße 5", "82008", "Unterhaching", "Michael Wolf"],
-  ["Clara", "Schröder", "2014-02-08", "Bahnhofstraße 12", "85540", "Haar", "Anja Schröder"],
-  ["Elias", "Neumann", "2012-12-24", "Münchner Str. 30", "85737", "Ismaning", "Frank Neumann"],
-  ["Marie", "Schwarz", "2016-08-16", "Tegernseer Landstr. 210", "81549", "München", "Lisa Schwarz"],
-  ["Leon", "Zimmermann", "2013-05-11", "Arnulfstraße 99", "80634", "München", "Jan Zimmermann"],
-  ["Ella", "Braun", "2015-03-29", "Implerstraße 22", "81371", "München"],
-  ["Finn", "Krüger", "2014-11-07", "Agnes-Bernauer-Str. 80", "80687", "München", "Sven Krüger"],
-  ["Ida", "Hartmann", "2013-01-19", "Sonnenstraße 4", "83022", "Rosenheim", "Petra Hartmann"],
-  ["Anton", "Lang", "2012-06-25", "Pasinger Bahnhofsplatz 1", "81241", "München", "Uwe Lang"],
-  ["Mila", "Lehmann", "2016-10-10", "Elisabethstraße 18", "80796", "München", "Heike Lehmann"],
-  ["Theo", "Werner", "2015-09-02", "Gotthardstraße 46", "80686", "München"],
+// [Vorname, Nachname, Geburtsdatum, Straße, PLZ, Ort, Erziehungsberechtigte/r?, E-Mail?, EinwilligungErteilt?]
+const KIDS: Array<[string, string, string, string, string, string, string?, string?, boolean?]> = [
+  ["Mia", "Huber", "2014-03-12", "Leopoldstraße 41", "80802", "München", "Andrea Huber", "andrea.huber@demo-mail.de", true],
+  ["Ben", "Wagner", "2013-07-05", "Rosenheimer Str. 112", "81669", "München", "Thomas Wagner", "thomas.wagner@demo-mail.de", true],
+  ["Emma", "Bauer", "2015-01-22", "Fraunhoferstraße 8", "80469", "München", "Julia Bauer", undefined, true],
+  ["Paul", "Schmid", "2012-11-30", "Dachauer Str. 200", "80637", "München", "Stefan Schmid", "stefan.schmid@demo-mail.de", true],
+  ["Lea", "Maier", "2014-09-18", "Belgradstraße 15", "80796", "München", "Katrin Maier", "katrin.maier@demo-mail.de", true],
+  ["Jonas", "Fischer", "2013-02-02", "Lindwurmstraße 77", "80337", "München", "Markus Fischer", undefined, true],
+  ["Sophie", "Weber", "2016-05-27", "Wasserburger Landstr. 3", "81825", "München", "Nina Weber", "nina.weber@demo-mail.de", true],
+  ["Luis", "Gruber", "2012-08-09", "Ottobrunner Str. 60", "81737", "München", "Peter Gruber", "peter.gruber@demo-mail.de", true],
+  ["Hannah", "Hofmann", "2015-12-01", "Schleißheimer Str. 300", "80809", "München", "Eva Hofmann", undefined, true],
+  ["Felix", "Koch", "2014-04-14", "Fürstenrieder Str. 155", "81377", "München", "Daniel Koch", "daniel.koch@demo-mail.de", true],
+  ["Lina", "Richter", "2013-10-03", "Kistlerhofstraße 70", "81379", "München", "Sandra Richter", "sandra.richter@demo-mail.de", true],
+  ["Noah", "Wolf", "2015-06-21", "Hauptstraße 5", "82008", "Unterhaching", "Michael Wolf", "michael.wolf@demo-mail.de", true],
+  ["Clara", "Schröder", "2014-02-08", "Bahnhofstraße 12", "85540", "Haar", "Anja Schröder", undefined, true],
+  ["Elias", "Neumann", "2012-12-24", "Münchner Str. 30", "85737", "Ismaning", "Frank Neumann", "frank.neumann@demo-mail.de", true],
+  ["Marie", "Schwarz", "2016-08-16", "Tegernseer Landstr. 210", "81549", "München", "Lisa Schwarz", "lisa.schwarz@demo-mail.de", true],
+  ["Leon", "Zimmermann", "2013-05-11", "Arnulfstraße 99", "80634", "München", "Jan Zimmermann", undefined, true],
+  ["Ella", "Braun", "2015-03-29", "Implerstraße 22", "81371", "München", undefined, undefined, false],
+  ["Finn", "Krüger", "2014-11-07", "Agnes-Bernauer-Str. 80", "80687", "München", "Sven Krüger", "sven.krueger@demo-mail.de", true],
+  ["Ida", "Hartmann", "2013-01-19", "Sonnenstraße 4", "83022", "Rosenheim", "Petra Hartmann", "petra.hartmann@demo-mail.de", true],
+  ["Anton", "Lang", "2012-06-25", "Pasinger Bahnhofsplatz 1", "81241", "München", "Uwe Lang", undefined, true],
+  ["Mila", "Lehmann", "2016-10-10", "Elisabethstraße 18", "80796", "München", "Heike Lehmann", "heike.lehmann@demo-mail.de", false],
+  ["Theo", "Werner", "2015-09-02", "Gotthardstraße 46", "80686", "München", undefined, undefined, false],
+  ["Moritz", "Keller", "2015-04-17", "Thalkirchner Str. 84", "80337", "München", undefined, "eltern.keller@demo-mail.de", false],
+  ["Nora", "Beck", "2016-01-29", "Nymphenburger Str. 52", "80335", "München", undefined, "familienpost.beck@demo-mail.de", false],
+  ["Tabea", "Lorenz", "2014-07-11", "Brienner Str. 44", "80333", "München", undefined, "lorenz.eltern@demo-mail.de", false],
+  ["Oskar", "Seidel", "2013-11-15", "Perlacher Str. 90", "81539", "München", undefined, undefined, false],
+  ["Leni", "Vogel", "2014-06-03", "Kirchenstraße 14", "81675", "München", "Beate Vogel", "beate.vogel@demo-mail.de", true],
+  ["Julian", "Kraus", "2013-03-22", "Landshuter Allee 68", "80637", "München", "Martin Kraus", undefined, true],
 ];
 
-const SUPERVISORS: Array<[string, string, string, string, string, string, string]> = [
-  ["Tom", "Berger", "1998-04-03", "Schwanthalerstraße 50", "80336", "München", "MSJ-2024-0815"],
-  ["Laura", "König", "2001-09-14", "Kapuzinerstraße 9", "80337", "München", "MSJ-2023-4711"],
+const SUPERVISORS: Array<[string, string, string, string, string, string, string, string?]> = [
+  ["Tom", "Berger", "1998-04-03", "Schwanthalerstraße 50", "80336", "München", "MSJ-2024-0815", "tom.berger@demo-verein.de"],
+  ["Laura", "König", "2001-09-14", "Kapuzinerstraße 9", "80337", "München", "MSJ-2023-4711", undefined],
+  ["Katrin", "Lindner", "1996-11-20", "Sendlinger Str. 33", "80331", "München", "BLSV-UEB-1920", "katrin.lindner@demo-verein.de"],
+  ["Markus", "Steiner", "1994-02-08", "Giesinger Bahnhofpl. 4", "81539", "München", "BLSV-TRC-3310", undefined],
+];
+
+const EXTRA_ADULTS: Array<[string, string, string, string, string, string, string?]> = [
+  ["Gabriel", "Much", "2004-05-02", "Bergsonstraße 7a", "81245", "München", "much@hm.edu"],
 ];
 
 function ymd(d: Date) {
@@ -106,7 +118,7 @@ async function main() {
   });
 
   const kidIds: string[] = [];
-  for (const [i, [firstName, lastName, dob, street, zip, city, guardian]] of KIDS.entries()) {
+  for (const [, [firstName, lastName, dob, street, zip, city, guardian, email, consentOk]] of KIDS.entries()) {
     const p = await db.orm.public.Participant.create({
       firstName,
       lastName,
@@ -115,11 +127,12 @@ async function main() {
       street,
       zip,
       city,
+      email: email ?? null,
       municipalityType: detectMunicipalityType(zip),
       clubId: club.id,
     });
     kidIds.push(p.id);
-    const granted = Boolean(guardian) && i !== 20;
+    const granted = Boolean(guardian) && consentOk !== false;
     const now = new Date();
     await db.orm.public.ParticipantConsent.create({
       participantId: p.id,
@@ -133,7 +146,7 @@ async function main() {
   }
 
   const supIds: string[] = [];
-  for (const [firstName, lastName, dob, street, zip, city, juleica] of SUPERVISORS) {
+  for (const [firstName, lastName, dob, street, zip, city, juleica, email] of SUPERVISORS) {
     const p = await db.orm.public.Participant.create({
       firstName,
       lastName,
@@ -142,6 +155,7 @@ async function main() {
       street,
       zip,
       city,
+      email: email ?? null,
       municipalityType: detectMunicipalityType(zip),
       clubId: club.id,
     });
@@ -154,6 +168,21 @@ async function main() {
       isActive: true,
     });
     supIds.push(p.id);
+  }
+
+  for (const [firstName, lastName, dob, street, zip, city, email] of EXTRA_ADULTS) {
+    await db.orm.public.Participant.create({
+      firstName,
+      lastName,
+      fullNameSearch: `${firstName} ${lastName}`.toLowerCase(),
+      dateOfBirth: dob,
+      street,
+      zip,
+      city,
+      email: email ?? null,
+      municipalityType: detectMunicipalityType(zip),
+      clubId: club.id,
+    });
   }
 
   const msj = FUNDING_PROGRAMS.MSJ;
@@ -260,9 +289,10 @@ async function main() {
 
   // Spieletag: alle Kinder + 2 Betreuende für alle 3 Tage eingetragen, unsigniert
   const dayKids = kidIds.slice(0, 16);
+  const daySups = supIds.slice(0, 2);
   let dayTotal = 0;
   for (const d of [addDays(today, -1), today, addDays(today, 1)]) {
-    for (const id of supIds) {
+    for (const id of daySups) {
       await db.orm.public.DailyAttendance.create({
         eventId: day.id,
         participantId: id,
@@ -291,7 +321,7 @@ async function main() {
   await db.orm.public.Event.where({ id: day.id }).update({
     calculatedTotal: dayTotal.toFixed(2),
     participantCount: dayKids.length,
-    supervisorCount: supIds.length,
+    supervisorCount: daySups.length,
   });
 
   console.log("✔ Demo-Verein angelegt:", club.name);

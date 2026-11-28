@@ -52,18 +52,21 @@ async function main() {
   });
   fs.writeFileSync(path.join(out, "teilnehmerliste-beispiel.pdf"), await doc.save());
 
-  // Maßnahme-Demo: Teilmenge der bestehenden Demo-Vereinsmitglieder (aus seed-demo.ts)
+  // Maßnahme-Demo: Teilmenge der bestehenden Demo-Vereinsmitglieder (Mix mit/ohne E-Mail & Einwilligung)
   const EVENT_DEMO_ROWS = [
-    ["Nr.", "Vorname", "Nachname", "Geburtsdatum", "Straße/Nr.", "PLZ", "Wohnort", "Rolle", "JULEICA-Nummer", "Erziehungsberechtigte/r", "Einwilligung"],
-    ["1", "Mia", "Huber", "12.03.2014", "Leopoldstraße 41", "80802", "München", "Teilnehmer", "", "Andrea Huber", "ja"],
-    ["2", "Ben", "Wagner", "05.07.2013", "Rosenheimer Str. 112", "81669", "München", "Teilnehmer", "", "Thomas Wagner", "ja"],
-    ["3", "Emma", "Bauer", "22.01.2015", "Fraunhoferstraße 8", "80469", "München", "Teilnehmer", "", "Julia Bauer", "ja"],
-    ["4", "Paul", "Schmid", "30.11.2012", "Dachauer Str. 200", "80637", "München", "Teilnehmer", "", "Stefan Schmid", "ja"],
-    ["5", "Lea", "Maier", "18.09.2014", "Belgradstraße 15", "80796", "München", "Teilnehmer", "", "Katrin Maier", "ja"],
-    ["6", "Noah", "Wolf", "21.06.2015", "Hauptstraße 5", "82008", "Unterhaching", "Teilnehmer", "", "Michael Wolf", "ja"],
-    ["7", "Ella", "Braun", "29.03.2015", "Implerstraße 22", "81371", "München", "Teilnehmer", "", "", "nein"],
-    ["8", "Theo", "Werner", "02.09.2015", "Gotthardstraße 46", "80686", "München", "Teilnehmer", "", "", "nein"],
-    ["9", "Tom", "Berger", "03.04.1998", "Schwanthalerstraße 50", "80336", "München", "Betreuer", "MSJ-2024-0815", "", ""],
+    ["Nr.", "Vorname", "Nachname", "Geburtsdatum", "Straße/Nr.", "PLZ", "Wohnort", "Rolle", "JULEICA-Nummer", "Erziehungsberechtigte/r", "Einwilligung", "E-Mail"],
+    ["1", "Mia", "Huber", "12.03.2014", "Leopoldstraße 41", "80802", "München", "Teilnehmer", "", "Andrea Huber", "ja", "andrea.huber@demo-mail.de"],
+    ["2", "Ben", "Wagner", "05.07.2013", "Rosenheimer Str. 112", "81669", "München", "Teilnehmer", "", "Thomas Wagner", "ja", "thomas.wagner@demo-mail.de"],
+    ["3", "Emma", "Bauer", "22.01.2015", "Fraunhoferstraße 8", "80469", "München", "Teilnehmer", "", "Julia Bauer", "ja", ""],
+    ["4", "Paul", "Schmid", "30.11.2012", "Dachauer Str. 200", "80637", "München", "Teilnehmer", "", "Stefan Schmid", "ja", "stefan.schmid@demo-mail.de"],
+    ["5", "Lea", "Maier", "18.09.2014", "Belgradstraße 15", "80796", "München", "Teilnehmer", "", "Katrin Maier", "ja", "katrin.maier@demo-mail.de"],
+    ["6", "Noah", "Wolf", "21.06.2015", "Hauptstraße 5", "82008", "Unterhaching", "Teilnehmer", "", "Michael Wolf", "ja", "michael.wolf@demo-mail.de"],
+    ["7", "Mila", "Lehmann", "10.10.2016", "Elisabethstraße 18", "80796", "München", "Teilnehmer", "", "Heike Lehmann", "nein", "heike.lehmann@demo-mail.de"],
+    ["8", "Moritz", "Keller", "17.04.2015", "Thalkirchner Str. 84", "80337", "München", "Teilnehmer", "", "", "nein", "eltern.keller@demo-mail.de"],
+    ["9", "Ella", "Braun", "29.03.2015", "Implerstraße 22", "81371", "München", "Teilnehmer", "", "", "nein", ""],
+    ["10", "Theo", "Werner", "02.09.2015", "Gotthardstraße 46", "80686", "München", "Teilnehmer", "", "", "nein", ""],
+    ["11", "Tom", "Berger", "03.04.1998", "Schwanthalerstraße 50", "80336", "München", "Betreuer", "MSJ-2024-0815", "", "", "tom.berger@demo-verein.de"],
+    ["12", "Laura", "König", "14.09.2001", "Kapuzinerstraße 9", "80337", "München", "Betreuer", "MSJ-2023-4711", "", "", ""],
   ];
   const wbEvent = new ExcelJS.Workbook();
   const wsEvent = wbEvent.addWorksheet("Teilnehmer Maßnahme");
