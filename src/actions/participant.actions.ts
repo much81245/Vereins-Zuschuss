@@ -8,6 +8,8 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/prisma";
 import { participantSchema } from "@/lib/validators/participantSchema";
 import { detectMunicipalityType } from "@/lib/subsidy/municipalityDetector";
+import { writeAudit } from "@/lib/audit";
+import { toIsoDate } from "@/lib/events/eventData";
 
 export interface ParticipantActionState {
   success?: boolean;
@@ -170,7 +172,7 @@ export async function grantGuardianConsent(
 }
 
 const licenseSchema = z.object({
-  participantId: z.string().cuid(),
+  participantId: z.string().min(1).max(40),
   type: z.enum([
     "JULEICA",
     "TRAINER_B",
@@ -231,4 +233,202 @@ export async function addParticipantLicense(
     console.error("[addParticipantLicense] Fehler:", err);
     return { error: "Lizenz konnte nicht gespeichert werden." };
   }
+}
+
+// ─── Massen-Import (Excel / CSV / PDF / OCR) ─────────────────────────────
+
+const importPersonSchema = z.object({
+  firstName: z.string().trim().min(1).max(100),
+  lastName: z.string().trim().min(1).max(100),
+  dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  street: z.string().trim().min(1).max(200),
+  zip: z.string().regex(/^\d{5}$/),
+  city: z.string().trim().min(1).max(100),
+  phone: z.string().max(30).optional().default(""),
+  email: z.string().max(200).optional().default(""),
+  role: z.enum(["PARTICIPANT", "SUPERVISOR"]),
+  juleica: z.string().max(50).optional().default(""),
+  guardianName: z.string().max(120).optional().default(""),
+  consent: z.boolean().optional().default(false),
+});
+
+export interface ImportResult {
+  success?: boolean;
+  error?: string;
+  created: number;
+  matched: number;
+  attendanceAdded: number;
+  rejected: Array<{ index: number; reason: string }>;
+}
+
+export async function importParticipants(input: {
+  persons: unknown[];
+  source: string;
+  eventId?: string;
+  /** Datum (YYYY-MM-DD) oder "ALL" */
+  date?: string;
+}): Promise<ImportResult> {
+  const empty: ImportResult = { created: 0, matched: 0, attendanceAdded: 0, rejected: [] };
+  const session = await auth();
+  if (!session?.user?.clubId) return { ...empty, error: "Nicht authentifiziert." };
+  if (!Array.isArray(input.persons) || input.persons.length === 0) {
+    return { ...empty, error: "Keine Datensätze übergeben." };
+  }
+  if (input.persons.length > 500) return { ...empty, error: "Maximal 500 Datensätze pro Import." };
+
+  const clubId = session.user.clubId;
+  const existing = await db.orm.public.Participant
+    .where({ clubId })
+    .select("id", "firstName", "lastName", "dateOfBirth")
+    .all();
+  const keyOf = (f: string, l: string, d: string) =>
+    `${f.trim().toLowerCase()}|${l.trim().toLowerCase()}|${d}`;
+  const byKey = new Map(
+    existing.map((p) => [
+      keyOf(p.firstName, p.lastName, toIsoDate(p.dateOfBirth)),
+      p.id,
+    ])
+  );
+
+  const result: ImportResult = { ...empty };
+  const idsByRole: Record<"PARTICIPANT" | "SUPERVISOR", string[]> = { PARTICIPANT: [], SUPERVISOR: [] };
+
+  for (let i = 0; i < input.persons.length; i++) {
+    const parsed = importPersonSchema.safeParse(input.persons[i]);
+    if (!parsed.success) {
+      result.rejected.push({ index: i, reason: parsed.error.issues[0]?.path.join(".") + ": ungültig" });
+      continue;
+    }
+    const p = parsed.data;
+    const key = keyOf(p.firstName, p.lastName, p.dateOfBirth);
+    let id = byKey.get(key);
+
+    if (id) {
+      result.matched++;
+    } else {
+      try {
+        id = await db.transaction(async (tx) => {
+          const created = await tx.orm.public.Participant.create({
+            firstName: p.firstName,
+            lastName: p.lastName,
+            fullNameSearch: `${p.firstName} ${p.lastName}`.toLowerCase(),
+            dateOfBirth: p.dateOfBirth,
+            street: p.street,
+            zip: p.zip,
+            city: p.city,
+            municipalityType: detectMunicipalityType(p.zip),
+            phone: p.phone || null,
+            email: p.email && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p.email) ? p.email : null,
+            clubId,
+          });
+
+          const u16 = isUnder16(p.dateOfBirth);
+          const granted = p.consent && p.guardianName.trim().length >= 2;
+          if (u16 || granted) {
+            const now = new Date();
+            await tx.orm.public.ParticipantConsent.create({
+              participantId: created.id,
+              status: granted ? "GRANTED" : "PENDING",
+              guardianName: p.guardianName || null,
+              consentDate: granted ? now : null,
+              consentHash: granted
+                ? computeConsentHash(created.id, p.guardianName, now.toISOString())
+                : null,
+            });
+          }
+
+          if (p.juleica) {
+            await tx.orm.public.License.create({
+              participantId: created.id,
+              type: "JULEICA",
+              licenseNumber: p.juleica,
+              issuedAt: new Date().toISOString().split("T")[0]!,
+              expiresAt: null,
+              isActive: true,
+            });
+          }
+          return created.id;
+        });
+        byKey.set(key, id);
+        result.created++;
+      } catch (err) {
+        console.error("[importParticipants] Fehler:", err);
+        result.rejected.push({ index: i, reason: "Speichern fehlgeschlagen" });
+        continue;
+      }
+    }
+    if (id && !idsByRole[p.role].includes(id)) idsByRole[p.role].push(id);
+  }
+
+  if (input.eventId && input.date) {
+    const { addAttendanceBulk } = await import("@/actions/event.actions");
+    for (const role of ["SUPERVISOR", "PARTICIPANT"] as const) {
+      if (idsByRole[role].length === 0) continue;
+      const res = await addAttendanceBulk({
+        eventId: input.eventId,
+        participantIds: idsByRole[role],
+        participantType: role,
+        date: input.date,
+      });
+      result.attendanceAdded += res.added ?? 0;
+    }
+    revalidatePath(`/events/${input.eventId}`);
+  }
+
+  await writeAudit({
+    clubId,
+    userId: session.user.id,
+    action: "PARTICIPANT_IMPORT",
+    entity: "Participant",
+    details: `${input.source}: ${result.created} neu, ${result.matched} bereits vorhanden, ${result.rejected.length} abgelehnt`,
+  });
+
+  revalidatePath("/participants");
+  revalidatePath("/dashboard");
+  return { ...result, success: true };
+}
+
+// ─── DSGVO: Recht auf Löschung (Art. 17) ─────────────────────────────────
+
+export async function deleteParticipantData(participantId: string): Promise<ParticipantActionState> {
+  const session = await auth();
+  if (!session?.user?.clubId) return { error: "Nicht authentifiziert." };
+  if (session.user.role === "TRAINER") {
+    return { error: "Löschungen nimmt die Vereinsvertretung (Vereins-Admin) vor." };
+  }
+
+  const participant = await db.orm.public.Participant
+    .where({ id: participantId, clubId: session.user.clubId })
+    .first();
+  if (!participant) return { error: "Person nicht gefunden." };
+
+  const entries = await db.orm.public.DailyAttendance
+    .where({ participantId })
+    .include("event", (e) => e.select("isLocked", "title", "submittedAt"))
+    .all();
+  const locked = entries.filter((e) => e.event?.isLocked);
+  if (locked.length > 0) {
+    const titles = Array.from(new Set(locked.map((e) => e.event!.title))).join(", ");
+    return {
+      error: `Löschung derzeit nicht möglich: Die Person ist Teil bereits eingereichter Förderanträge (${titles}). Für diese gilt die zuwendungsrechtliche Aufbewahrungspflicht (Art. 17 Abs. 3 lit. b DSGVO). Die Daten werden nach Fristablauf gelöscht.`,
+    };
+  }
+
+  await db.transaction(async (tx) => {
+    if (entries.length > 0) {
+      await tx.orm.public.DailyAttendance.where({ participantId }).deleteAll();
+    }
+    await tx.orm.public.Participant.where({ id: participantId }).delete();
+  });
+
+  await writeAudit({
+    clubId: session.user.clubId,
+    userId: session.user.id,
+    action: "PARTICIPANT_DELETED",
+    entity: "Participant",
+    entityId: participantId,
+    details: `${entries.length} Anwesenheitseinträge entfernt`,
+  });
+  revalidatePath("/participants");
+  return { success: true };
 }

@@ -24,7 +24,7 @@ const NAV_ITEMS = [
   { href: "/dashboard", label: "Übersicht", icon: LayoutDashboard },
   { href: "/events", label: "Maßnahmen", icon: CalendarDays },
   { href: "/participants", label: "Teilnehmende", icon: Users },
-  { href: "/guide", label: "Förder-Guide", icon: BookOpen },
+  { href: "/guide", label: "Richtlinien", icon: BookOpen },
 ];
 
 export function DashboardNav({ userName, clubName, role }: Props) {
@@ -81,14 +81,14 @@ export function DashboardNav({ userName, clubName, role }: Props) {
 
           {/* User + Logout */}
           <div className="flex items-center gap-3 shrink-0">
-            <div className="hidden sm:block text-right">
+            <Link href="/profile" className="hidden sm:block text-right hover:opacity-80">
               <p className="text-sm font-medium text-slate-800 leading-tight">
                 {userName}
               </p>
               <p className="text-xs text-slate-500">
-                {isAdmin ? "Vereins-Admin" : "Übungsleiter"}
+                {isAdmin ? "Vereins-Admin" : "Übungsleiter/in"}
               </p>
-            </div>
+            </Link>
             <form action={logoutAction}>
               <button
                 type="submit"

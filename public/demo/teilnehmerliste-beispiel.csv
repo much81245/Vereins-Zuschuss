@@ -1,0 +1,9 @@
+﻿Nr.;Vorname;Nachname;Geburtsdatum;Straße/Nr.;PLZ;Wohnort;Rolle;Erziehungsberechtigte/r;Einwilligung
+1;Luisa;Ostermeier;04.02.2014;Nymphenburger Str. 120;80636;München;Teilnehmer;Gabi Ostermeier;ja
+2;Moritz;Achatz;17.09.2013;Plinganserstraße 30;81369;München;Teilnehmer;Rainer Achatz;ja
+3;Greta;Pichler;23.06.2015;Truderinger Str. 8;81677;München;Teilnehmer;Sabine Pichler;ja
+4;Valentin;Stadler;11.12.2012;Ganghoferstraße 66;80339;München;Teilnehmer;Josef Stadler;ja
+5;Frieda;Brandl;30.03.2016;Bahnhofstraße 2;82031;Grünwald;Teilnehmer;Martina Brandl;ja
+6;Korbinian;Moser;08.08.2014;Hohenzollernstraße 14;80801;München;Teilnehmer;;nein
+7;Amelie;Reiter;19.01.2013;Westendstraße 101;80339;München;Teilnehmer;Claudia Reiter;ja
+8;Jakob;Eder;02.05.1999;Zweibrückenstraße 5;80331;München;Betreuer;;

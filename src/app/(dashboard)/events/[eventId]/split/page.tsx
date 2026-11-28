@@ -170,12 +170,11 @@ function SplitCard({
   );
 }
 
-export default async function EventSplitPage({
+export default function EventSplitPage({
   params,
 }: {
   params: Promise<{ eventId: string }>;
 }) {
-  const { eventId } = await params;
 
   return (
     <Suspense
@@ -183,7 +182,12 @@ export default async function EventSplitPage({
         <div className="h-64 rounded-2xl bg-slate-200 animate-pulse" />
       }
     >
-      <SplitContent eventId={eventId} />
+      <SplitContentFromParams params={params} />
     </Suspense>
   );
+}
+
+async function SplitContentFromParams({ params }: { params: Promise<{ eventId: string }> }) {
+  const { eventId } = await params;
+  return <SplitContent eventId={eventId} />;
 }

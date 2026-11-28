@@ -2,85 +2,51 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import {
-  ArrowLeft,
-  AlertTriangle,
-  CheckCircle2,
-  Euro,
-  Split,
-  FileText,
-  Clock,
-} from "lucide-react";
+import { ArrowLeft, Euro, Split, FileSignature, Clock, Lock, Users } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/prisma";
-import { checkSupervisorRatio } from "@/lib/subsidy/calculator";
+import { ageAt } from "@/lib/subsidy/calculator";
+import { formatDateDe, loadEventBundle, toIsoDate } from "@/lib/events/eventData";
 import {
   AttendanceBoardClient,
   type AttendanceRowItem,
+  type PoolPerson,
 } from "@/components/events/AttendanceBoardClient";
+import { ComplianceChecklist } from "@/components/events/ComplianceChecklist";
 
-function formatDateDe(val: unknown): string {
-  const s = val instanceof Date ? val.toISOString() : String(val);
-  const iso = s.split("T")[0] ?? s;
-  const parts = iso.split("-");
-  if (parts.length === 3) return `${parts[2]}.${parts[1]}.${parts[0]}`;
-  return iso;
-}
-
-function toIsoDate(val: unknown): string {
-  const s = val instanceof Date ? val.toISOString() : String(val);
-  return s.split("T")[0] ?? s;
-}
+const eur = (n: number) => n.toLocaleString("de-DE", { style: "currency", currency: "EUR" });
 
 async function EventDetailContent({ eventId }: { eventId: string }) {
   const session = await auth();
-  const ev = await db.orm.public.Event
-    .where({ id: eventId, clubId: session!.user.clubId })
-    .first();
+  const clubId = session!.user.clubId;
+  const bundle = await loadEventBundle(eventId, clubId);
+  if (!bundle) notFound();
+  const { event: ev, attendances, compliance, subsidy, days, people, program } = bundle;
 
-  if (!ev) notFound();
-
-  const attendances = await db.orm.public.DailyAttendance
-    .where({ eventId })
-    .include("participant", (p) =>
-      p.select("firstName", "lastName").include("licenses", (l) =>
-        l.select("type", "isActive", "expiresAt")
-      )
-    )
-    .include("signature", (s) => s.select("signatureHash", "signedAt"))
-    .orderBy((a) => a.date.asc())
+  const poolRaw = await db.orm.public.Participant
+    .where({ clubId })
+    .select("id", "firstName", "lastName", "dateOfBirth", "zip", "city")
+    .include("licenses", (l) => l.select("type", "isActive", "expiresAt"))
+    .include("consent", (c) => c.select("status"))
+    .orderBy([(p) => p.lastName.asc(), (p) => p.firstName.asc()])
     .all();
-
-  const startIso = toIsoDate(ev.startDate);
-
-  // Eindeutige Teilnehmer & lizenzierte Betreuer für 1:15 Betreuungsschlüssel-Checker
-  const participantIds = new Set(
-    attendances
-      .filter((a) => a.participantType === "PARTICIPANT")
-      .map((a) => a.participantId)
-  );
-
-  const licensedSupervisorIds = new Set(
-    attendances
-      .filter((a) => {
-        if (a.participantType !== "SUPERVISOR" || !a.participant) return false;
-        return a.participant.licenses.some(
-          (l) =>
-            l.isActive &&
-            (l.type === "JULEICA" ||
-              l.type === "UEBUNGSLEITER_C" ||
-              l.type === "TRAINER_B" ||
-              l.type === "TRAINER_C") &&
-            (!l.expiresAt || new Date(String(l.expiresAt)) >= new Date())
-        );
-      })
-      .map((a) => a.participantId)
-  );
-
-  const ratioCheck = checkSupervisorRatio(
-    participantIds.size,
-    licensedSupervisorIds.size
-  );
+  const start = new Date(`${bundle.startIso}T00:00:00Z`);
+  const now = new Date();
+  const pool: PoolPerson[] = poolRaw.map((p) => {
+    const age = ageAt(new Date(`${toIsoDate(p.dateOfBirth)}T00:00:00Z`), start);
+    return {
+      id: p.id,
+      firstName: p.firstName,
+      lastName: p.lastName,
+      age,
+      zip: p.zip,
+      city: p.city,
+      hasLicense: p.licenses.some(
+        (l) => l.isActive && (!l.expiresAt || new Date(String(l.expiresAt)) >= now)
+      ),
+      consentMissing: age < 16 && p.consent?.status !== "GRANTED",
+    };
+  });
 
   const rows: AttendanceRowItem[] = attendances
     .filter((a) => a.participant !== null)
@@ -94,11 +60,14 @@ async function EventDetailContent({ eventId }: { eventId: string }) {
       isPresent: a.isPresent,
       subsidyRate: Number(a.subsidyRate).toFixed(2),
       subsidyEligible: a.subsidyEligible,
-      signatureHashPreview: a.signature
-        ? a.signature.signatureHash.substring(0, 8).toUpperCase()
-        : null,
+      signatureHashPreview: a.signature ? a.signature.signatureHash.substring(0, 8).toUpperCase() : null,
       signedAt: a.signature ? String(a.signature.signedAt) : null,
     }));
+
+  const todayIso = now.toISOString().split("T")[0]!;
+  const defaultDate = days.includes(todayIso) ? todayIso : days[0]!;
+  const nParticipants = people.filter((p) => p.role === "PARTICIPANT").length;
+  const nSupervisors = people.filter((p) => p.role === "SUPERVISOR").length;
 
   return (
     <div className="space-y-6">
@@ -115,18 +84,24 @@ async function EventDetailContent({ eventId }: { eventId: string }) {
           <div>
             <div className="flex flex-wrap items-center gap-2 mb-1">
               <span className="rounded-md bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-xs font-semibold text-blue-700">
-                {ev.fundingBody}
+                {program.shortName}
               </span>
               <span className="text-xs text-slate-500">
                 {ev.eventType === "DAY_CAMP"
                   ? `Tagesmaßnahme (${ev.durationHours ?? 0} Std./Tag)`
                   : `Übernachtungsfreizeit (${ev.overnightCount ?? 0} Nächte)`}
               </span>
+              {ev.isLocked && (
+                <span className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-2 py-0.5 text-xs font-semibold text-white">
+                  <Lock className="h-3 w-3" /> Eingereicht {ev.submittedAt ? formatDateDe(ev.submittedAt) : ""}
+                </span>
+              )}
             </div>
             <h1 className="text-2xl font-bold text-slate-900">{ev.title}</h1>
             <p className="text-sm text-slate-500 mt-1">
               {formatDateDe(ev.startDate)} – {formatDateDe(ev.endDate)}
               {ev.location ? ` · ${ev.location}` : ""}
+              {ev.manager ? ` · Leitung: ${ev.manager.name}` : ""}
             </p>
           </div>
 
@@ -142,106 +117,77 @@ async function EventDetailContent({ eventId }: { eventId: string }) {
               href={`/events/${ev.id}/export`}
               className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
             >
-              <FileText className="h-4 w-4" />
-              PDF/A & Audit
+              <FileSignature className="h-4 w-4" />
+              {ev.isLocked ? "Antrag ansehen" : "Antrag erstellen & einreichen"}
             </Link>
           </div>
         </div>
       </div>
 
-      {/* KPI & Prüf-Leiste */}
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Berechneter Zuschuss</span>
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-5 shadow-sm">
+          <div className="flex items-center justify-between text-xs font-medium text-emerald-800">
+            <span>Zuschuss (unterschrieben & förderfähig)</span>
             <Euro className="h-4 w-4 text-emerald-600" />
           </div>
-          <p className="mt-2 text-2xl font-bold text-slate-900">
-            {Number(ev.calculatedTotal ?? 0).toFixed(2)} €
-          </p>
-          <p className="text-xs text-slate-500 mt-1">
-            {participantIds.size} Teilnehmende · {licensedSupervisorIds.size}{" "}
-            lizenzierte Betreuer
-          </p>
-        </div>
-
-        <div
-          className={`rounded-2xl border p-5 shadow-sm ${
-            ratioCheck.isCompliant
-              ? "border-green-200 bg-green-50/70"
-              : "border-amber-300 bg-amber-50"
-          }`}
-        >
-          <div className="flex items-center justify-between text-xs font-semibold">
-            <span
-              className={
-                ratioCheck.isCompliant ? "text-green-800" : "text-amber-900"
-              }
-            >
-              Betreuungsschlüssel (1:15)
-            </span>
-            {ratioCheck.isCompliant ? (
-              <CheckCircle2 className="h-4 w-4 text-green-600" />
-            ) : (
-              <AlertTriangle className="h-4 w-4 text-amber-600" />
-            )}
-          </div>
-          <p
-            className={`mt-2 text-sm font-semibold ${
-              ratioCheck.isCompliant ? "text-green-900" : "text-amber-900"
-            }`}
-          >
-            {ratioCheck.isCompliant
-              ? "Schlüssel erfüllt"
-              : `Es fehlt ${ratioCheck.missingCount} lizenzierte/r Betreuer/in!`}
+          <p className="mt-2 text-2xl font-bold text-slate-900" data-testid="subsidy-secured">
+            {eur(subsidy.secured)}
           </p>
           <p className="text-xs text-slate-600 mt-1">
-            Erforderlich: {ratioCheck.requiredSupervisors} (mit Juleica /
-            ÜL-Lizenz)
+            Möglich bei vollständigen Unterschriften: {eur(subsidy.expected)}
           </p>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Einreichungsfrist (6 Wochen)</span>
+            <span>Personen</span>
+            <Users className="h-4 w-4 text-blue-600" />
+          </div>
+          <p className="mt-2 text-2xl font-bold text-slate-900">
+            {nParticipants} <span className="text-sm font-medium text-slate-500">Teilnehmende</span>
+          </p>
+          <p className="text-xs text-slate-500 mt-1">
+            {nSupervisors} Betreuende · Schlüssel 1:{program.limits.participantsPerSupervisor}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+            <span>Einreichungsfrist</span>
             <Clock className="h-4 w-4 text-blue-600" />
           </div>
           <p className="mt-2 text-lg font-bold text-slate-900">
-            {ev.submissionDeadline
-              ? formatDateDe(ev.submissionDeadline)
-              : "—"}
+            {ev.submissionDeadline ? formatDateDe(ev.submissionDeadline) : "—"}
           </p>
           <p className="text-xs text-slate-500 mt-1">
-            Spätestens 6 Wochen nach Maßnahmenende einreichen
+            {program.limits.submissionWeeks} Wochen nach Maßnahmenende
           </p>
         </div>
       </div>
 
-      {/* Interaktive Tagesliste + Touch-Unterschrift */}
+      <ComplianceChecklist result={compliance} compact layout="grid" />
+
       <AttendanceBoardClient
         eventId={ev.id}
-        defaultDate={startIso}
+        days={days}
+        defaultDate={defaultDate}
         isLocked={ev.isLocked}
         rows={rows}
+        pool={pool}
       />
     </div>
   );
 }
 
-export default async function EventDetailPage({
-  params,
-}: {
-  params: Promise<{ eventId: string }>;
-}) {
-  const { eventId } = await params;
-
+export default function EventDetailPage({ params }: { params: Promise<{ eventId: string }> }) {
   return (
-    <Suspense
-      fallback={
-        <div className="h-72 rounded-2xl bg-slate-200 animate-pulse" />
-      }
-    >
-      <EventDetailContent eventId={eventId} />
+    <Suspense fallback={<div className="h-72 rounded-2xl bg-slate-200 animate-pulse" />}>
+      <EventDetailContentFromParams params={params} />
     </Suspense>
   );
+}
+
+async function EventDetailContentFromParams({ params }: { params: Promise<{ eventId: string }> }) {
+  const { eventId } = await params;
+  return <EventDetailContent eventId={eventId} />;
 }
