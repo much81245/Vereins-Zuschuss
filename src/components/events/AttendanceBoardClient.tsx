@@ -70,6 +70,20 @@ function getRowIssues(row: EventPersonRow): string[] {
   return issues;
 }
 
+function getRowWarnings(row: EventPersonRow): string[] {
+  const warnings = getRowIssues(row);
+  if (row.participantType === "PARTICIPANT" && !row.residenceOk) {
+    if (row.municipality === "LANDKREIS") {
+      warnings.push("Standort außerhalb (Landkreis München · KJR-Antrag möglich)");
+    } else if (row.municipality === "STADT_MUENCHEN") {
+      warnings.push("Standort außerhalb (Stadt München · MSJ)");
+    } else {
+      warnings.push("Standort außerhalb des aktuellen Fördergebiets");
+    }
+  }
+  return warnings;
+}
+
 export interface PoolPerson {
   id: string;
   firstName: string;
@@ -130,6 +144,36 @@ export function AttendanceBoardClient({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [showImport, signQueue.length, router]);
+
+  const currentSigKey = rows
+    .filter((r) => Boolean(r.signatureHashPreview))
+    .map((r) => `${r.participantId}:${r.participantType}`)
+    .sort()
+    .join("|");
+  const hasMissingSignatures = rows.some((r) => !r.signatureHashPreview);
+
+  useEffect(() => {
+    if (isLocked || !hasMissingSignatures || signQueue.length > 0) return;
+    let active = true;
+    const poll = async () => {
+      if (!active || document.visibilityState !== "visible") return;
+      try {
+        const res = await fetch(`/api/events/${eventId}/signatures`, { cache: "no-store" });
+        if (!res.ok) return;
+        const data = (await res.json()) as { key?: string };
+        if (active && typeof data.key === "string" && data.key !== currentSigKey) {
+          router.refresh();
+        }
+      } catch {
+        /* ignore transient network errors */
+      }
+    };
+    const timer = window.setInterval(poll, 4000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [eventId, isLocked, hasMissingSignatures, signQueue.length, currentSigKey, router]);
 
   const inEvent = new Set(rows.map((r) => r.participantId));
   const q = query.trim().toLowerCase();
@@ -482,7 +526,7 @@ export function AttendanceBoardClient({
                   <ul className="divide-y divide-border rounded-b-lg">
                     {list.map((row) => {
                       const signUrl = generatedLinks[row.participantId];
-                      const issues = getRowIssues(row);
+                      const warnings = getRowWarnings(row);
                       const subParts: string[] = [];
                       if (row.participantType === "PARTICIPANT" && row.subsidyEligible) {
                         subParts.push(
@@ -509,31 +553,29 @@ export function AttendanceBoardClient({
                                 <span className="text-sm font-medium text-fg">
                                   {row.lastName}, {row.firstName}
                                 </span>
-                                {row.consentMissing && (
+                                {warnings.length > 0 && (
                                   <InfoTip
-                                    label={`U16-Einwilligung fehlt bei ${row.firstName} ${row.lastName}`}
-                                    title="U16-Einwilligung fehlt"
+                                    label={`Hinweise bei ${row.firstName} ${row.lastName}`}
+                                    title={warnings.length === 1 ? "Hinweis" : "Offene Hinweise"}
                                     tone="warning"
                                     side="top"
                                     trigger={<AlertTriangle className="size-4" strokeWidth={1.75} />}
                                   >
-                                    Für {row.firstName} {row.lastName} liegt noch keine Einwilligung der Erziehungsberechtigten vor (Art. 8 DSGVO).
+                                    {warnings.length === 1 ? (
+                                      <span>{warnings[0]}</span>
+                                    ) : (
+                                      <ul className="list-disc pl-4 space-y-0.5">
+                                        {warnings.map((w) => (
+                                          <li key={w}>{w}</li>
+                                        ))}
+                                      </ul>
+                                    )}
                                   </InfoTip>
                                 )}
                               </div>
-                              {(issues.length > 0 || subParts.length > 0) && (
-                                <p className="text-xs text-muted mt-0.5 tabular-nums flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                                  {issues.length > 0 && (
-                                    <span className="text-warning font-medium">
-                                      {issues.join(" · ")}
-                                    </span>
-                                  )}
-                                  {issues.length > 0 && subParts.length > 0 && (
-                                    <span aria-hidden="true">·</span>
-                                  )}
-                                  {subParts.length > 0 && (
-                                    <span>{subParts.join(" · ")}</span>
-                                  )}
+                              {subParts.length > 0 && (
+                                <p className="text-xs text-muted mt-0.5 tabular-nums">
+                                  {subParts.join(" · ")}
                                 </p>
                               )}
                             </div>
@@ -584,7 +626,10 @@ export function AttendanceBoardClient({
                                       disabled={isLocked || busy}
                                       onClick={() => setSignQueue([row])}
                                       aria-label={`${row.firstName} ${row.lastName} auf Gerät unterschreiben lassen`}
-                                      className={buttonClasses("ghost", "h-8 w-8 px-0")}
+                                      className={buttonClasses(
+                                        "ghost",
+                                        "h-8 w-8 px-0 text-warning hover:text-warning hover:bg-warning/10"
+                                      )}
                                     >
                                       <PenLine className="size-4" strokeWidth={1.75} />
                                     </button>
