@@ -221,18 +221,31 @@ export function AttendanceBoardClient({
     setFeedback(null);
     const res = await sendSignatureLink(eventId, row.participantId);
     setBusy(false);
-    if (res.error || !res.success) {
+    if (!res.signUrl && (res.error || !res.success)) {
       setFeedback({ type: "err", msg: res.error ?? "Link konnte nicht erzeugt werden." });
       return;
     }
     if (res.signUrl) {
       setGeneratedLinks((prev) => ({ ...prev, [row.participantId]: res.signUrl! }));
     }
+    if (res.sent) {
+      setFeedback({ type: "ok", msg: `Einmal-Link an ${res.email} versendet.` });
+      return;
+    }
+    let copied = false;
+    if (res.signUrl && navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(res.signUrl);
+        copied = true;
+      } catch {
+        copied = false;
+      }
+    }
     setFeedback({
-      type: res.sent ? "ok" : "warn",
-      msg: res.sent
-        ? `Einmal-Link an ${res.email} versendet.`
-        : `Keine E-Mail versendet (${res.info}). Link unten zum Kopieren erzeugt.`,
+      type: copied ? "ok" : "warn",
+      msg: copied
+        ? `Unterschriften-Link für ${row.firstName} ${row.lastName} in die Zwischenablage kopiert (bereit zum Testen im neuen Tab).`
+        : "Unterschriften-Link erzeugt – unten zum Kopieren bereit.",
     });
   }
 
