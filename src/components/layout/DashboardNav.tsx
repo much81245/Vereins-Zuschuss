@@ -166,9 +166,9 @@ export function DashboardNav({ userName, clubName, role, children }: Props) {
               className="flex items-center gap-2 font-semibold text-sm text-fg min-w-0"
             >
               <span className="inline-flex size-6 items-center justify-center rounded-md bg-accent text-accent-fg text-xs font-semibold shrink-0">
-                Z
+                F
               </span>
-              <span className="truncate">Zuschuss-App</span>
+              <span className="truncate">Fördy</span>
             </Link>
           )}
           <button
@@ -237,9 +237,9 @@ export function DashboardNav({ userName, clubName, role, children }: Props) {
             <Link
               href="/dashboard"
               className="md:hidden inline-flex size-7 items-center justify-center rounded-md bg-accent text-accent-fg text-xs font-semibold shrink-0"
-              aria-label="Zuschuss-App Start"
+              aria-label="Fördy Start"
             >
-              Z
+              F
             </Link>
             <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 min-w-0">
               <span className="hidden sm:inline text-muted truncate">{clubName}</span>

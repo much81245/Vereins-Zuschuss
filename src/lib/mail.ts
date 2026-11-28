@@ -11,7 +11,7 @@ function getResendKey(): string {
 function getMailFrom(): string | undefined {
   const from = (process.env.MAIL_FROM || process.env.SMTP_FROM || process.env.SMTP_USER || "").trim();
   if (from) return from;
-  if (getResendKey()) return "Vereins-Zuschuss <onboarding@resend.dev>";
+  if (getResendKey()) return "Fördy <onboarding@resend.dev>";
   return undefined;
 }
 

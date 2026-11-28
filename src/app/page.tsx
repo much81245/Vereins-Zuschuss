@@ -28,9 +28,9 @@ export default function HomePage() {
         <div className="max-w-screen-2xl mx-auto px-6 lg:px-8 h-full flex items-center justify-between gap-4">
           <div className="flex items-center gap-2 font-semibold text-sm text-fg">
             <span className="inline-flex size-6 items-center justify-center rounded-md bg-accent text-accent-fg text-xs font-semibold">
-              Z
+              F
             </span>
-            <span>Zuschuss-App</span>
+            <span>Fördy</span>
           </div>
           <div className="flex items-center gap-2">
             <ThemeToggle />

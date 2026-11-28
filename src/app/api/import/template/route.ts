@@ -12,7 +12,7 @@ export async function GET() {
   }
 
   const wb = new ExcelJS.Workbook();
-  wb.creator = "Vereins-Zuschuss-App";
+  wb.creator = "Fördy";
   const ws = wb.addWorksheet("Teilnehmende");
   ws.columns = [
     { header: "Vorname", key: "firstName", width: 16 },

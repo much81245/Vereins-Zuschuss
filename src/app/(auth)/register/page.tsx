@@ -4,7 +4,7 @@ import { panelClasses } from "@/components/ui/primitives";
 
 export default function RegisterPage() {
   return (
-    <div className={`${panelClasses} p-6`}>
+    <div className={`${panelClasses} max-w-lg mx-auto p-6`}>
       <RegisterTabs />
     </div>
   );

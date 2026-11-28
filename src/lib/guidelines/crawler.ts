@@ -7,7 +7,7 @@ import { createHash } from "crypto";
 import { db } from "@/lib/prisma";
 import { FUNDING_PROGRAMS } from "@/lib/subsidy/programs";
 
-const USER_AGENT = "VereinsZuschussBot/1.0 (Richtlinien-Monitor; +https://github.com/)";
+const USER_AGENT = "FoerdyBot/1.0 (Richtlinien-Monitor; +https://foerdy.vercel.app)";
 const KEYWORDS =
   /(zuschuss|zuschüsse|förder|teilnehm|übernachtung|juleica|übungsleit|betreu|frist|antrag|tagessatz|euro|€|richtlinie|maßnahme)/i;
 
@@ -69,7 +69,7 @@ async function allowedByRobots(url: URL): Promise<boolean> {
       const line = raw.split("#")[0]!.trim();
       const [k, ...rest] = line.split(":");
       const v = rest.join(":").trim();
-      if (/^user-agent$/i.test(k ?? "")) applies = v === "*" || /vereinszuschuss/i.test(v);
+      if (/^user-agent$/i.test(k ?? "")) applies = v === "*" || /foerdy/i.test(v);
       else if (applies && /^disallow$/i.test(k ?? "") && v && url.pathname.startsWith(v)) return false;
     }
     return true;

@@ -1,4 +1,4 @@
-# Vereins-Zuschuss – digitale Zuschussanträge für Sportvereine
+# Fördy – digitale Zuschussanträge für Sportvereine
 
 Ehrenamtliche Übungsleiter/innen verbringen viel Zeit damit, Teilnehmerlisten von Hand
 auszufüllen, Daten von Kindern abzufragen und Unterschriften auf Papier zu sammeln. Fehlt eine

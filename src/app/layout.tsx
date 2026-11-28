@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Zuschuss-App — MSJ · BSJ · KJR",
+  title: "Fördy — MSJ · BSJ · KJR",
   description:
     "Digitale Teilnehmerlisten, Touch-Unterschriften und Zuschussabrechnung für Sportvereine.",
 };

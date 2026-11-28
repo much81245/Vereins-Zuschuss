@@ -485,7 +485,7 @@ export async function generateMsjPdf(input: MsjPdfInput): Promise<Uint8Array> {
 
   const pdfDoc = hasTemplate ? await PDFDocument.load(fs.readFileSync(templatePath)) : await PDFDocument.create();
   pdfDoc.setTitle(`Teilnahmeliste – ${sanitize(input.eventTitle)}`);
-  pdfDoc.setProducer("Vereins-Zuschuss-App");
+  pdfDoc.setProducer("Fördy");
 
   const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
