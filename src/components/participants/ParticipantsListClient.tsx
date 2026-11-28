@@ -3,7 +3,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Search, ShieldAlert, Award, ChevronRight, Mail, Copy, Check } from "lucide-react";
+import { Search, ShieldAlert, Award, ChevronRight, Mail, MailX, Copy, Check } from "lucide-react";
 import { sendConsentReminderBulk } from "@/actions/participant.actions";
 import {
   badgeClasses,
@@ -364,9 +364,16 @@ export function ParticipantsListClient({
                         ) : (
                           <Link
                             href={`/participants/${p.id}`}
-                            className="text-xs text-muted hover:text-accent hover:underline"
+                            aria-label={`Keine E-Mail-Adresse bei ${p.firstName} ${p.lastName} hinterlegt`}
+                            className="relative inline-flex items-center justify-center rounded-sm p-1 text-muted hover:text-fg hover:bg-subtle transition-colors duration-150 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
                           >
-                            E-Mail fehlt
+                            <MailX className="size-4" strokeWidth={1.75} />
+                            <span
+                              role="tooltip"
+                              className="pointer-events-none absolute right-0 bottom-full mb-1.5 z-30 w-56 rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs text-fg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-visible:opacity-100 group-focus-visible:visible transition-opacity duration-150 whitespace-normal"
+                            >
+                              Keine E-Mail hinterlegt – klicken, um eine Adresse zu ergänzen.
+                            </span>
                           </Link>
                         )}
                       </div>

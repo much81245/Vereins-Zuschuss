@@ -26,6 +26,7 @@ import { addAttendanceBulk, removeAttendancePerson } from "@/actions/event.actio
 import { sendAllSignatureLinks, sendSignatureLink } from "@/actions/signature.actions";
 import { SignatureCanvas } from "@/components/signature/SignatureCanvas";
 import { ImportWizard } from "@/components/import/ImportWizard";
+import { InfoTip } from "@/components/ui/InfoTip";
 import {
   badgeClasses,
   buttonClasses,
@@ -454,26 +455,15 @@ export function AttendanceBoardClient({
                                   {row.lastName}, {row.firstName}
                                 </span>
                                 {row.consentMissing && (
-                                  <span className="relative inline-flex items-center group">
-                                    <button
-                                      type="button"
-                                      aria-label={`U16-Einwilligung fehlt bei ${row.firstName} ${row.lastName}`}
-                                      className="inline-flex items-center justify-center rounded-sm p-0.5 text-warning hover:bg-warning/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 cursor-help"
-                                    >
-                                      <AlertTriangle className="size-4" strokeWidth={1.75} />
-                                    </button>
-                                    <span
-                                      role="tooltip"
-                                      className="pointer-events-none absolute left-0 bottom-full mb-1.5 z-30 w-64 rounded-md border border-border bg-surface px-2.5 py-2 text-xs text-fg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-opacity duration-150"
-                                    >
-                                      <span className="block font-semibold text-warning">
-                                        U16-Einwilligung fehlt
-                                      </span>
-                                      <span className="block text-muted mt-0.5 leading-relaxed">
-                                        Für {row.firstName} {row.lastName} liegt noch keine Einwilligung der Erziehungsberechtigten vor (Art. 8 DSGVO).
-                                      </span>
-                                    </span>
-                                  </span>
+                                  <InfoTip
+                                    label={`U16-Einwilligung fehlt bei ${row.firstName} ${row.lastName}`}
+                                    title="U16-Einwilligung fehlt"
+                                    tone="warning"
+                                    side="top"
+                                    trigger={<AlertTriangle className="size-4" strokeWidth={1.75} />}
+                                  >
+                                    Für {row.firstName} {row.lastName} liegt noch keine Einwilligung der Erziehungsberechtigten vor (Art. 8 DSGVO).
+                                  </InfoTip>
                                 )}
                               </div>
                               <p className="text-xs text-muted mt-0.5 tabular-nums">

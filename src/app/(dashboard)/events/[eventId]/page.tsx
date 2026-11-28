@@ -13,6 +13,7 @@ import {
   type PoolPerson,
 } from "@/components/events/AttendanceBoardClient";
 import { ComplianceChecklist } from "@/components/events/ComplianceChecklist";
+import { InfoTip } from "@/components/ui/InfoTip";
 import { badgeClasses, buttonClasses, panelClasses } from "@/components/ui/primitives";
 
 const eur = (n: number) => n.toLocaleString("de-DE", { style: "currency", currency: "EUR" });
@@ -91,24 +92,30 @@ async function EventDetailContent({ eventId }: { eventId: string }) {
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <span className={badgeClasses("accent")}>{program.shortName}</span>
-              <span className="text-xs text-muted">
-                {ev.eventType === "DAY_CAMP"
-                  ? `Tagesmaßnahme (${ev.durationHours ?? 0} Std./Tag)`
-                  : `Übernachtungsfreizeit (${ev.overnightCount ?? 0} Nächte)`}
-                {days.length > 1 ? ` · ${days.length} Tage zusammengefasst` : ""}
-              </span>
               {ev.isLocked && (
                 <span className={badgeClasses("success")}>
                   <Lock className="size-3" strokeWidth={1.75} />
                   Eingereicht {ev.submittedAt ? formatDateDe(ev.submittedAt) : ""}
                 </span>
               )}
+              <InfoTip
+                label="Maßnahmen-Details anzeigen"
+                title={ev.title}
+                triggerText="Details"
+              >
+                <span className="block">
+                  {ev.eventType === "DAY_CAMP"
+                    ? `Tagesmaßnahme · ${ev.durationHours ?? 0} Std./Tag`
+                    : `Übernachtungsfreizeit · ${ev.overnightCount ?? 0} Nächte`}
+                  {days.length > 1 ? ` (${days.length} Tage zusammengefasst)` : ""}
+                </span>
+                {ev.location && <span className="block mt-1">Ort: {ev.location}</span>}
+                {ev.manager && <span className="block mt-1">Leitung: {ev.manager.name}</span>}
+              </InfoTip>
             </div>
             <h1 className="text-xl font-semibold tracking-tight text-fg">{ev.title}</h1>
-            <p className="text-sm text-muted">
+            <p className="text-sm text-muted tabular-nums">
               {formatDateDe(ev.startDate)} – {formatDateDe(ev.endDate)}
-              {ev.location ? ` · ${ev.location}` : ""}
-              {ev.manager ? ` · Leitung: ${ev.manager.name}` : ""}
             </p>
           </div>
 
@@ -127,37 +134,50 @@ async function EventDetailContent({ eventId }: { eventId: string }) {
 
       <div className="grid gap-4 sm:grid-cols-3">
         <div className={`${panelClasses} p-4`}>
-          <p className="text-xs text-muted">Zuschuss (unterschrieben &amp; förderfähig)</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-muted">Zuschuss (gesichert)</p>
+            <InfoTip label="Zuschuss-Details" align="right">
+              Enthält nur unterschriebene, förderfähige Personen. Maximal möglich bei vollständigen Unterschriften: {eur(subsidy.expected)}.
+            </InfoTip>
+          </div>
           <p
             className="mt-1 text-2xl font-semibold tabular-nums tracking-tight text-fg"
             data-testid="subsidy-secured"
           >
             {eur(subsidy.secured)}
           </p>
-          <p className="mt-1 text-xs text-success tabular-nums">
-            Möglich bei vollständigen Unterschriften:{" "}
-            <span className="text-muted">{eur(subsidy.expected)}</span>
-          </p>
+          {subsidy.expected > subsidy.secured && (
+            <p className="mt-1 text-xs text-muted tabular-nums">
+              max. {eur(subsidy.expected)} möglich
+            </p>
+          )}
         </div>
 
         <div className={`${panelClasses} p-4`}>
-          <p className="text-xs text-muted">Personen</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-muted">Personen</p>
+            <InfoTip label="Betreuungsschlüssel & Förderregeln" align="right">
+              Regelwerk {program.shortName}: Betreuungsschlüssel 1:{program.limits.participantsPerSupervisor} mit gültiger Lizenz, mind. {program.limits.minParticipants} Teilnehmende ({program.limits.minAge}–{program.limits.maxAge - 1} Jahre).
+            </InfoTip>
+          </div>
           <p className="mt-1 text-2xl font-semibold tabular-nums tracking-tight text-fg">
             {nParticipants}{" "}
             <span className="text-sm font-normal text-muted">Teilnehmende</span>
           </p>
           <p className="mt-1 text-xs text-muted tabular-nums">
-            {nSupervisors} Betreuende · Schlüssel 1:{program.limits.participantsPerSupervisor}
+            {nSupervisors} Betreuende
           </p>
         </div>
 
         <div className={`${panelClasses} p-4`}>
-          <p className="text-xs text-muted">Einreichungsfrist</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-muted">Einreichungsfrist</p>
+            <InfoTip label="Frist-Details" align="right">
+              Der Antrag muss spätestens {program.limits.submissionWeeks} Wochen nach Maßnahmenende bei {program.shortName} eingereicht werden.
+            </InfoTip>
+          </div>
           <p className="mt-1 text-2xl font-semibold tabular-nums tracking-tight text-fg">
             {ev.submissionDeadline ? formatDateDe(ev.submissionDeadline) : "—"}
-          </p>
-          <p className="mt-1 text-xs text-muted">
-            {program.limits.submissionWeeks} Wochen nach Maßnahmenende
           </p>
         </div>
       </div>
