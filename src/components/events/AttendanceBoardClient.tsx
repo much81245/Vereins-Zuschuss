@@ -28,6 +28,7 @@ import { sendAllSignatureLinks, sendSignatureLink } from "@/actions/signature.ac
 import { SignatureCanvas } from "@/components/signature/SignatureCanvas";
 import { ImportWizard } from "@/components/import/ImportWizard";
 import { InfoTip } from "@/components/ui/InfoTip";
+import type { MunicipalityType } from "@/types/subsidy.types";
 import {
   badgeClasses,
   buttonClasses,
@@ -49,6 +50,7 @@ export interface EventPersonRow {
   subsidyEligible: boolean;
   ageEligible: boolean;
   residenceOk: boolean;
+  municipality?: MunicipalityType;
   hasAcceptedLicense: boolean;
   consentMissing: boolean;
   signatureHashPreview: string | null;
@@ -62,9 +64,8 @@ function getRowIssues(row: EventPersonRow): string[] {
   if (row.participantType === "SUPERVISOR" && !row.hasAcceptedLicense) {
     issues.push("Keine gültige Lizenz");
   }
-  if (row.participantType === "PARTICIPANT") {
-    if (!row.ageEligible) issues.push("Alter nicht förderfähig");
-    else if (!row.residenceOk) issues.push("Wohnsitz außerhalb");
+  if (row.participantType === "PARTICIPANT" && !row.ageEligible) {
+    issues.push("Alter nicht förderfähig");
   }
   return issues;
 }
@@ -91,6 +92,7 @@ export function AttendanceBoardClient({
   rows,
   pool,
   missingSupervisors = 0,
+  fundingBodyShortName = "MSJ",
 }: {
   eventId: string;
   days: string[];
@@ -98,6 +100,7 @@ export function AttendanceBoardClient({
   rows: EventPersonRow[];
   pool: PoolPerson[];
   missingSupervisors?: number;
+  fundingBodyShortName?: string;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -485,6 +488,14 @@ export function AttendanceBoardClient({
                         subParts.push(
                           `Förderfähig (${row.totalSubsidyRate.toFixed(2).replace(".", ",")} €)`
                         );
+                      } else if (row.participantType === "PARTICIPANT" && !row.residenceOk) {
+                        const target =
+                          row.municipality === "LANDKREIS"
+                            ? "KJR München-Land"
+                            : row.municipality === "STADT_MUENCHEN"
+                            ? "MSJ"
+                            : "anderer Wohnort";
+                        subParts.push(`Nicht im ${fundingBodyShortName}-Antrag · ${target}`);
                       }
                       if (row.email) subParts.push(row.email);
                       return (

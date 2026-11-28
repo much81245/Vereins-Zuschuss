@@ -2,11 +2,16 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Building, Trees, HelpCircle } from "lucide-react";
+import { ArrowLeft, Building, Trees, HelpCircle, Download } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/prisma";
 import { splitParticipantsByMunicipality } from "@/lib/subsidy/municipalityDetector";
-import { badgeClasses, panelClasses, type BadgeTone } from "@/components/ui/primitives";
+import {
+  badgeClasses,
+  buttonClasses,
+  panelClasses,
+  type BadgeTone,
+} from "@/components/ui/primitives";
 
 async function SplitContent({ eventId }: { eventId: string }) {
   const session = await auth();
@@ -82,6 +87,7 @@ async function SplitContent({ eventId }: { eventId: string }) {
           icon={<Building className="size-4 text-muted" strokeWidth={1.75} />}
           badgeTone="accent"
           items={msj}
+          pdfHref={`/api/events/${eventId}/pdf?scope=MSJ`}
         />
         <SplitCard
           title="Liste 2: KJR (Landkreis München)"
@@ -89,6 +95,7 @@ async function SplitContent({ eventId }: { eventId: string }) {
           icon={<Trees className="size-4 text-muted" strokeWidth={1.75} />}
           badgeTone="info"
           items={kjr}
+          pdfHref={`/api/events/${eventId}/pdf?scope=KJR`}
         />
       </div>
 
@@ -99,6 +106,7 @@ async function SplitContent({ eventId }: { eventId: string }) {
           icon={<HelpCircle className="size-4 text-muted" strokeWidth={1.75} />}
           badgeTone="neutral"
           items={other}
+          pdfHref={`/api/events/${eventId}/pdf?scope=OTHER`}
         />
       )}
     </div>
@@ -111,6 +119,7 @@ function SplitCard({
   icon,
   badgeTone,
   items,
+  pdfHref,
 }: {
   title: string;
   subtitle: string;
@@ -125,7 +134,9 @@ function SplitCard({
     street: string;
     role: string;
   }>;
+  pdfHref?: string;
 }) {
+  const hasParticipant = items.some((i) => i.role === "Teilnehmer/in");
   return (
     <div className={`${panelClasses} overflow-hidden`}>
       <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-3">
@@ -136,9 +147,17 @@ function SplitCard({
             <p className="text-xs text-muted">{subtitle}</p>
           </div>
         </div>
-        <span className={badgeClasses(badgeTone, "tabular-nums")}>
-          {items.length} Personen
-        </span>
+        <div className="flex items-center gap-2 shrink-0">
+          <span className={badgeClasses(badgeTone, "tabular-nums")}>
+            {items.length} Personen
+          </span>
+          {pdfHref && hasParticipant && (
+            <a href={pdfHref} className={buttonClasses("secondary", "h-7 px-2.5 text-xs")}>
+              <Download className="size-3.5" strokeWidth={1.75} />
+              PDF
+            </a>
+          )}
+        </div>
       </div>
 
       {items.length === 0 ? (

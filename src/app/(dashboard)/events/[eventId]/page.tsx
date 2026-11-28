@@ -7,6 +7,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/prisma";
 import { ageAt } from "@/lib/subsidy/calculator";
 import { formatDateDe, loadEventBundle, toIsoDate } from "@/lib/events/eventData";
+import { detectMunicipalityType } from "@/lib/subsidy/municipalityDetector";
 import {
   AttendanceBoardClient,
   type EventPersonRow,
@@ -70,11 +71,17 @@ async function EventDetailContent({ eventId }: { eventId: string }) {
     subsidyEligible: p.role === "PARTICIPANT" && p.ageEligible && p.residenceOk,
     ageEligible: p.ageEligible,
     residenceOk: p.residenceOk,
+    municipality: detectMunicipalityType(p.zip),
     hasAcceptedLicense: p.hasAcceptedLicense,
     consentMissing: p.role === "PARTICIPANT" && p.age < 16 && !p.consentGranted,
     signatureHashPreview: p.signatureHashPreview,
     signedAt: p.signedAt,
   }));
+
+  const outOfRegionCount = people.filter((p) => p.role === "PARTICIPANT" && !p.residenceOk).length;
+  const kjrOutCount = people.filter(
+    (p) => p.role === "PARTICIPANT" && !p.residenceOk && detectMunicipalityType(p.zip) === "LANDKREIS"
+  ).length;
 
   const nParticipants = people.filter((p) => p.role === "PARTICIPANT").length;
   const nSupervisors = people.filter((p) => p.role === "SUPERVISOR").length;
@@ -203,6 +210,21 @@ async function EventDetailContent({ eventId }: { eventId: string }) {
 
       <ComplianceChecklist result={compliance} compact />
 
+      {outOfRegionCount > 0 && (
+        <div className="rounded-lg border border-border bg-subtle px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+          <span>
+            <strong className="font-medium text-fg">{outOfRegionCount}</strong> Teilnehmende wohnen außerhalb ({program.region})
+            {kjrOutCount > 0 ? ` — davon ${kjrOutCount} im Landkreis München (KJR)` : ""}. Im {program.shortName}-PDF werden sie ausgeblendet.
+          </span>
+          <Link
+            href={`/events/${ev.id}/split`}
+            className="font-medium text-fg underline underline-offset-4 hover:text-accent transition-colors"
+          >
+            Aufteilen &amp; separates PDF laden
+          </Link>
+        </div>
+      )}
+
       <AttendanceBoardClient
         eventId={ev.id}
         days={days}
@@ -210,6 +232,7 @@ async function EventDetailContent({ eventId }: { eventId: string }) {
         rows={rows}
         pool={pool}
         missingSupervisors={missingSupervisors}
+        fundingBodyShortName={program.shortName}
       />
     </div>
   );

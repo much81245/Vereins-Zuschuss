@@ -116,7 +116,7 @@ export function evaluateCompliance(input: ComplianceInput): ComplianceResult {
     detail:
       wrongResidence.length === 0
         ? "Alle Teilnehmenden wohnen im Fördergebiet."
-        : `${wrongResidence.length} Person(en) wohnen außerhalb – ggf. separaten Antrag beim zuständigen Träger stellen (Stadt/Landkreis-Splitter).`,
+        : `${wrongResidence.length} Person(en) wohnen außerhalb – im ${program.shortName}-PDF ausgeblendet, separater Export unter „Stadt / Landkreis“.`,
   });
 
   // 4. Vollständige Stammdaten

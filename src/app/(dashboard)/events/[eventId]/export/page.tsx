@@ -20,6 +20,9 @@ async function ExportContent({ eventId }: { eventId: string }) {
   const { event: ev, compliance, subsidy, program, people } = bundle;
   const integrity = await verifyEventIntegrity(eventId, session!.user.clubId);
   const isAdmin = session!.user.role !== "TRAINER";
+  const outOfRegionCount = people.filter(
+    (p) => p.role === "PARTICIPANT" && !p.residenceOk
+  ).length;
 
   return (
     <div className="space-y-8">
@@ -77,6 +80,25 @@ async function ExportContent({ eventId }: { eventId: string }) {
             {!ev.isLocked && (
               <p className="text-xs text-muted">
                 Solange der Antrag nicht eingereicht ist, enthält das PDF den Vermerk „Entwurf“.
+              </p>
+            )}
+            {outOfRegionCount > 0 && (
+              <p className="text-xs text-muted">
+                {outOfRegionCount} Teilnehmende außerhalb ({program.region}) werden in diesem{" "}
+                {program.shortName}-PDF ausgeblendet.{" "}
+                <Link
+                  href={`/events/${eventId}/split`}
+                  className="underline underline-offset-2 text-fg hover:text-accent"
+                >
+                  Separates PDF unter Stadt / Landkreis
+                </Link>{" "}
+                ·{" "}
+                <a
+                  href={`/api/events/${eventId}/pdf?scope=ALL`}
+                  className="underline underline-offset-2 text-fg hover:text-accent"
+                >
+                  Gesamtliste (alle)
+                </a>
               </p>
             )}
           </div>

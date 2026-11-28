@@ -3,8 +3,10 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/prisma";
 import { loadEventBundle } from "@/lib/events/eventData";
-import { buildEventPdf } from "@/lib/pdf/buildEventPdf";
+import { buildEventPdf, type PdfScope } from "@/lib/pdf/buildEventPdf";
 import { writeAudit } from "@/lib/audit";
+
+const VALID_SCOPES = new Set<PdfScope>(["ALL", "MSJ", "KJR", "OTHER"]);
 
 export async function GET(
   request: Request,
@@ -21,7 +23,16 @@ export async function GET(
     return NextResponse.json({ error: "Maßnahme nicht gefunden" }, { status: 404 });
   }
 
-  const pdfBytes = await buildEventPdf(bundle, session.user.clubId);
+  const url = new URL(request.url);
+  const rawScope = url.searchParams.get("scope")?.toUpperCase() as PdfScope | undefined;
+  // Standard-Filter: nur zum Förderträger passende Teilnehmende (für alle: "ALL" oder ?scope=ALL)
+  const defaultScope: PdfScope =
+    bundle.event.fundingBody === "MSJ" || bundle.event.fundingBody === "KJR"
+      ? bundle.event.fundingBody
+      : "ALL";
+  const scope: PdfScope = rawScope && VALID_SCOPES.has(rawScope) ? rawScope : defaultScope;
+
+  const pdfBytes = await buildEventPdf(bundle, session.user.clubId, scope);
 
   if (!bundle.event.isLocked) {
     await db.orm.public.Event.where({ id: eventId }).update({ pdfExportedAt: new Date() });
@@ -34,13 +45,14 @@ export async function GET(
     entityId: eventId,
   });
 
-  const inline = new URL(request.url).searchParams.get("inline") === "1";
+  const inline = url.searchParams.get("inline") === "1";
   const safeTitle = bundle.event.title.replace(/[^a-zA-Z0-9_-]/g, "_");
+  const fileTag = scope === "ALL" ? bundle.event.fundingBody : scope;
   return new NextResponse(Buffer.from(pdfBytes), {
     status: 200,
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `${inline ? "inline" : "attachment"}; filename="Zuschussantrag_${bundle.event.fundingBody}_${safeTitle}.pdf"`,
+      "Content-Disposition": `${inline ? "inline" : "attachment"}; filename="Zuschussantrag_${fileTag}_${safeTitle}.pdf"`,
       "Cache-Control": "no-store",
     },
   });
