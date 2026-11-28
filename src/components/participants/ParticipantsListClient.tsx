@@ -1,9 +1,20 @@
 // src/components/participants/ParticipantsListClient.tsx
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Search, ShieldAlert, Award, ChevronRight, Mail, MailX, Copy, Check, X } from "lucide-react";
+import {
+  Search,
+  ShieldAlert,
+  Award,
+  ChevronRight,
+  Mail,
+  MailX,
+  Copy,
+  Check,
+  X,
+  SlidersHorizontal,
+} from "lucide-react";
 import { sendConsentReminderBulk } from "@/actions/participant.actions";
 import {
   badgeClasses,
@@ -69,6 +80,8 @@ export function ParticipantsListClient({
   const [onlyNoEmail, setOnlyNoEmail] = useState(false);
   const [municipalities, setMunicipalities] = useState<Set<MunicipalityValue>>(new Set());
   const [ageRanges, setAgeRanges] = useState<Set<AgeRangeValue>>(new Set());
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [sendingId, setSendingId] = useState<string | null>(null);
   const [mailFeedback, setMailFeedback] = useState<{
@@ -78,13 +91,35 @@ export function ParticipantsListClient({
   } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!filterOpen) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setFilterOpen(false);
+    }
+    function onPointerDown(e: MouseEvent) {
+      if (!filterRef.current?.contains(e.target as Node)) {
+        setFilterOpen(false);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("mousedown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("mousedown", onPointerDown);
+    };
+  }, [filterOpen]);
+
   const missingConsentTotal = participants.filter(
     (p) => p.age < 16 && p.consentStatus !== "GRANTED"
   ).length;
   const noEmailTotal = participants.filter((p) => !p.email).length;
 
-  const hasActiveFilters =
-    onlyMissingConsent || onlyNoEmail || municipalities.size > 0 || ageRanges.size > 0;
+  const activeFilterCount =
+    (onlyMissingConsent ? 1 : 0) +
+    (onlyNoEmail ? 1 : 0) +
+    municipalities.size +
+    ageRanges.size;
+  const hasActiveFilters = activeFilterCount > 0;
 
   const q = query.trim().toLowerCase();
 
@@ -189,14 +224,6 @@ export function ParticipantsListClient({
     setTimeout(() => setCopiedId((c) => (c === id ? null : c)), 1500);
   }
 
-  const chipCls = (active: boolean) =>
-    cn(
-      "h-7 px-2.5 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 whitespace-nowrap",
-      active
-        ? "border-accent bg-accent-soft text-accent"
-        : "border-border bg-surface text-muted hover:bg-subtle hover:text-fg"
-    );
-
   return (
     <div className={`${panelClasses} overflow-visible`}>
       <div className="p-4 border-b border-border space-y-3">
@@ -215,6 +242,115 @@ export function ParticipantsListClient({
             />
           </div>
 
+          <div ref={filterRef} className="relative">
+            <button
+              type="button"
+              aria-expanded={filterOpen}
+              onClick={() => setFilterOpen((v) => !v)}
+              className={cn(
+                buttonClasses("secondary", "text-xs"),
+                (hasActiveFilters || filterOpen) && "border-accent bg-accent-soft text-accent"
+              )}
+            >
+              <SlidersHorizontal className="size-3.5" strokeWidth={1.75} />
+              <span>Filter</span>
+              {activeFilterCount > 0 && (
+                <span className="tabular-nums font-semibold">({activeFilterCount})</span>
+              )}
+            </button>
+
+            {filterOpen && (
+              <div className="absolute right-0 top-full mt-2 z-30 w-72 sm:w-80 rounded-lg border border-border bg-surface p-4 shadow-lg space-y-4">
+                <div className="space-y-2">
+                  <p className="text-xs uppercase tracking-wide text-faint">Status</p>
+                  <label className="flex items-center gap-2 text-sm text-fg cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={onlyMissingConsent}
+                      onChange={() => {
+                        setOnlyMissingConsent((v) => !v);
+                        setMailFeedback(null);
+                      }}
+                      className="size-4 accent-accent rounded cursor-pointer"
+                    />
+                    <span className="flex-1">Einwilligung fehlt</span>
+                    <span className="text-xs text-muted tabular-nums">{missingConsentTotal}</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-sm text-fg cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={onlyNoEmail}
+                      onChange={() => setOnlyNoEmail((v) => !v)}
+                      className="size-4 accent-accent rounded cursor-pointer"
+                    />
+                    <span className="flex-1">Keine E-Mail hinterlegt</span>
+                    <span className="text-xs text-muted tabular-nums">{noEmailTotal}</span>
+                  </label>
+                </div>
+
+                <div className="border-t border-border pt-3 space-y-2">
+                  <p className="text-xs uppercase tracking-wide text-faint">Gebiet</p>
+                  {MUNICIPALITY_OPTIONS.map((opt) => (
+                    <label
+                      key={opt.value}
+                      className="flex items-center gap-2 text-sm text-fg cursor-pointer"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={municipalities.has(opt.value)}
+                        onChange={() =>
+                          setMunicipalities((prev) => toggleInSet(prev, opt.value))
+                        }
+                        className="size-4 accent-accent rounded cursor-pointer"
+                      />
+                      <span>{opt.label}</span>
+                    </label>
+                  ))}
+                </div>
+
+                <div className="border-t border-border pt-3 space-y-2">
+                  <p className="text-xs uppercase tracking-wide text-faint">Alter</p>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {AGE_OPTIONS.map((opt) => (
+                      <label
+                        key={opt.value}
+                        className="flex items-center gap-2 text-sm text-fg cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={ageRanges.has(opt.value)}
+                          onChange={() =>
+                            setAgeRanges((prev) => toggleInSet(prev, opt.value))
+                          }
+                          className="size-4 accent-accent rounded cursor-pointer"
+                        />
+                        <span>{opt.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="border-t border-border pt-3 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    disabled={!hasActiveFilters}
+                    onClick={clearFilters}
+                    className={buttonClasses("ghost", "text-xs")}
+                  >
+                    Zurücksetzen
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFilterOpen(false)}
+                    className={buttonClasses("secondary", "text-xs")}
+                  >
+                    Schließen
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
           {hasActiveFilters && (
             <button
               type="button"
@@ -229,69 +365,6 @@ export function ParticipantsListClient({
           <span className="text-xs font-medium text-muted ml-auto shrink-0 tabular-nums">
             {filtered.length} / {participants.length}
           </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          {missingConsentTotal > 0 && (
-            <button
-              type="button"
-              aria-pressed={onlyMissingConsent}
-              onClick={() => {
-                setOnlyMissingConsent((v) => !v);
-                setMailFeedback(null);
-              }}
-              className={chipCls(onlyMissingConsent)}
-            >
-              <ShieldAlert className="size-3.5" strokeWidth={1.75} />
-              Einwilligung fehlt ({missingConsentTotal})
-            </button>
-          )}
-
-          {noEmailTotal > 0 && (
-            <button
-              type="button"
-              aria-pressed={onlyNoEmail}
-              onClick={() => setOnlyNoEmail((v) => !v)}
-              className={chipCls(onlyNoEmail)}
-            >
-              <MailX className="size-3.5" strokeWidth={1.75} />
-              Keine E-Mail ({noEmailTotal})
-            </button>
-          )}
-
-          <span className="h-4 w-px bg-border mx-1 hidden sm:inline-block" aria-hidden="true" />
-
-          {MUNICIPALITY_OPTIONS.map((opt) => {
-            const active = municipalities.has(opt.value);
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setMunicipalities((prev) => toggleInSet(prev, opt.value))}
-                className={chipCls(active)}
-              >
-                {opt.label}
-              </button>
-            );
-          })}
-
-          <span className="h-4 w-px bg-border mx-1 hidden sm:inline-block" aria-hidden="true" />
-
-          {AGE_OPTIONS.map((opt) => {
-            const active = ageRanges.has(opt.value);
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setAgeRanges((prev) => toggleInSet(prev, opt.value))}
-                className={chipCls(active)}
-              >
-                {opt.label}
-              </button>
-            );
-          })}
         </div>
 
         {onlyMissingConsent && filtered.length > 0 && (
