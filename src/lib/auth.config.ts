@@ -10,6 +10,7 @@ const PROTECTED_PREFIXES = [
   "/participants",
   "/guide",
   "/settings",
+  "/profile",
 ];
 
 export const authConfig = {

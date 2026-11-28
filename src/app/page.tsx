@@ -2,10 +2,12 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { ShieldCheck, FileCheck2, Users, Clock, ArrowRight } from "lucide-react";
 import { auth } from "@/lib/auth";
 
 async function AuthRedirect() {
+  await connection();
   const session = await auth();
   if (session?.user) {
     redirect("/dashboard");

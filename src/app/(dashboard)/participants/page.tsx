@@ -1,5 +1,7 @@
 // src/app/(dashboard)/participants/page.tsx
 import { Suspense } from "react";
+import Link from "next/link";
+import { UploadCloud } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/prisma";
 import { NewParticipantForm } from "@/components/participants/NewParticipantForm";
@@ -54,14 +56,23 @@ async function ParticipantsContent() {
 export default function ParticipantsPage() {
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">
-          Teilnehmende & Betreuende
-        </h1>
-        <p className="text-sm text-slate-500 mt-1">
-          DSGVO-konforme Stammdaten mit automatischer MSJ/KJR-Erkennung und
-          U16-Einwilligungsstatus.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">
+            Teilnehmende & Betreuende
+          </h1>
+          <p className="text-sm text-slate-500 mt-1">
+            DSGVO-konforme Stammdaten mit automatischer MSJ/KJR-Erkennung und
+            U16-Einwilligungsstatus.
+          </p>
+        </div>
+        <Link
+          href="/participants/import"
+          className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
+        >
+          <UploadCloud className="h-4 w-4" />
+          Excel / PDF / Foto importieren
+        </Link>
       </div>
 
       <Suspense

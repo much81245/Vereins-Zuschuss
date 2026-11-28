@@ -1,21 +1,35 @@
 // src/lib/pdf/generateMsjPdf.ts
-// Generiert das offizielle MSJ-Teilnahmeformular ("Teilnahmeliste für überfachliche Maßnahmen")
-// inklusive 1-seitigem Audit-Protokoll ("Certificate of Integrity") als Anhang.
+// Befüllt das offizielle MSJ-Formular „Teilnahmeliste für überfachliche Maßnahmen“
+// (AcroForm unter public/templates/msj-teilnahmeliste.pdf) und setzt die elektronisch
+// erfassten Unterschriften als Bild in die Felder „Eigenhändige Unterschrift“ ein.
 //
-// Wenn eine offizielle Vorlage unter `public/templates/msj-teilnahmeliste.pdf` liegt,
-// wird diese direkt geladen und befüllt. Andernfalls wird ein layout-identisches
-// A4-Querformat-Formular erzeugt.
+// Anhänge:
+//   • Antragsübersicht mit Zuschussberechnung, Antrags-Check und Unterschrift der
+//     Vereinsvertretung
+//   • Certificate of Integrity (Hash-Kette aller Unterschriften)
+//
+// Fehlt die Vorlage, wird ein layout-ähnliches A4-Querformular erzeugt.
 
 import fs from "fs";
 import path from "path";
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
+import {
+  PDFDocument,
+  StandardFonts,
+  rgb,
+  type PDFFont,
+  type PDFImage,
+  type PDFPage,
+  type PDFForm,
+} from "pdf-lib";
 import type { IntegrityDetail } from "@/types/signature.types";
+import type { ComplianceCheck } from "@/lib/subsidy/compliance";
 
 export interface PdfSupervisorRow {
   name: string;
   juleicaNumber: string;
   fullAddress: string;
   age: number;
+  signaturePng: Uint8Array | null;
   signatureText: string;
 }
 
@@ -25,394 +39,487 @@ export interface PdfParticipantRow {
   zip: string;
   city: string;
   age: number;
+  signaturePng: Uint8Array | null;
   signatureText: string;
 }
 
 export interface MsjPdfInput {
   clubName: string;
+  clubAddress: string;
   eventTitle: string;
+  eventTypeLabel: string;
+  location: string | null;
   startDateDe: string;
   endDateDe: string;
   fundingBody: string;
-  calculatedTotalEur: string;
+  programName: string;
+  subsidyExpectedEur: string;
+  subsidySecuredEur: string;
   supervisors: PdfSupervisorRow[];
   participants: PdfParticipantRow[];
+  checks: ComplianceCheck[];
+  submitter: {
+    name: string;
+    role: string;
+    signedAt: string;
+    signaturePng: Uint8Array | null;
+  } | null;
   integrityValid: boolean;
   integrityDetails: IntegrityDetail[];
+  datasetHash: string | null;
 }
 
 const A4_LANDSCAPE: [number, number] = [841.89, 595.28];
+const DARK = rgb(0.08, 0.1, 0.14);
+const MUTED = rgb(0.35, 0.4, 0.48);
 
-function sanitizeWinAnsi(text: string): string {
-  // StandardFonts (Helvetica) unterstützen WinAnsi; Sonderzeichen sicher ersetzen
-  return text.replace(/[^\x20-\xFF]/g, " ");
+function sanitize(text: string): string {
+  // StandardFonts (Helvetica) unterstützen nur WinAnsi
+  return text
+    .replace(/[„“”]/g, '"')
+    .replace(/[‚‘’]/g, "'")
+    .replace(/[–—]/g, "-")
+    .replace(/…/g, "...")
+    .replace(/[^\x20-\x7E\xA0-\xFF€]/g, " ");
 }
 
-function drawTruncated(
+function fit(text: string, font: PDFFont, size: number, maxWidth: number): string {
+  let str = sanitize(text);
+  while (str.length > 1 && font.widthOfTextAtSize(str, size) > maxWidth) {
+    str = str.slice(0, -1);
+  }
+  return str;
+}
+
+function drawText(
   page: PDFPage,
   text: string,
   x: number,
   y: number,
   font: PDFFont,
   size: number,
-  maxWidth: number,
-  color = rgb(0.08, 0.1, 0.14)
+  maxWidth = 760,
+  color = DARK
 ) {
-  let str = sanitizeWinAnsi(text);
-  while (str.length > 1 && font.widthOfTextAtSize(str, size) > maxWidth) {
-    str = str.slice(0, -1);
-  }
-  page.drawText(str, { x, y, size, font, color });
+  page.drawText(fit(text, font, size, maxWidth), { x, y, size, font, color });
 }
 
-function fillMsjHeader(
+function drawImageInBox(
   page: PDFPage,
+  img: PDFImage,
+  box: { x: number; y: number; width: number; height: number }
+) {
+  const pad = 1.5;
+  const scale = Math.min((box.width - pad * 2) / img.width, (box.height - pad * 2) / img.height);
+  const w = img.width * scale;
+  const h = img.height * scale;
+  page.drawImage(img, {
+    x: box.x + pad,
+    y: box.y + (box.height - h) / 2,
+    width: w,
+    height: h,
+  });
+}
+
+/** Wrap long text into lines that fit the width */
+function wrap(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
+  const words = sanitize(text).split(/\s+/);
+  const lines: string[] = [];
+  let line = "";
+  for (const w of words) {
+    const candidate = line ? `${line} ${w}` : w;
+    if (font.widthOfTextAtSize(candidate, size) > maxWidth && line) {
+      lines.push(line);
+      line = w;
+    } else {
+      line = candidate;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+// ─── Vorlage befüllen ─────────────────────────────────────────────────────
+
+function setField(form: PDFForm, name: string, value: string) {
+  try {
+    form.getTextField(name).setText(sanitize(value));
+  } catch {
+    // Feld existiert in dieser Vorlagenversion nicht
+  }
+}
+
+function widgetBox(form: PDFForm, name: string, pdfDoc: PDFDocument) {
+  try {
+    const field = form.getTextField(name);
+    const widget = field.acroField.getWidgets()[0];
+    if (!widget) return null;
+    const rect = widget.getRectangle();
+    const pageRef = widget.P();
+    const page = pdfDoc.getPages().find((p) => p.ref === pageRef) ?? null;
+    return page ? { page, rect } : null;
+  } catch {
+    return null;
+  }
+}
+
+async function fillTemplate(
+  pdfDoc: PDFDocument,
   input: MsjPdfInput,
-  font: PDFFont,
-  isTemplate: boolean
-) {
-  if (isTemplate) {
-    // Koordinaten auf der offiziellen MSJ-Vorlage (A4 Querformat: 841.89 x 595.28)
-    drawTruncated(page, input.clubName, 75, 520, font, 9.5, 175);
-    drawTruncated(page, input.eventTitle, 360, 520, font, 9.5, 210);
-    drawTruncated(page, input.startDateDe, 608, 520, font, 9.5, 75);
-    drawTruncated(page, input.endDateDe, 718, 520, font, 9.5, 80);
-    return;
+  font: PDFFont
+): Promise<{ overflowParticipants: PdfParticipantRow[]; overflowSupervisors: PdfSupervisorRow[] }> {
+  const form = pdfDoc.getForm();
+  const suffixes = ["", "_2", "_3"];
+  for (const sfx of suffixes) {
+    setField(form, `Verein${sfx}`, input.clubName);
+    setField(form, `Bez der Maßnahme${sfx}`, input.eventTitle);
+    setField(form, `Von${sfx}`, input.startDateDe);
+    setField(form, `Bis${sfx}`, input.endDateDe);
   }
 
-  // Fallback-Header (layout-identisch zur MSJ-Vorlage)
-  page.drawText("Teilnahmeliste für überfachliche Maßnahmen", {
-    x: 34,
-    y: 545,
-    size: 16,
-    font,
-    color: rgb(0.05, 0.07, 0.12),
-  });
-  page.drawText("MSJ / BSJ / KJR", {
-    x: 720,
-    y: 548,
-    size: 10,
-    font,
-    color: rgb(0.55, 0.1, 0.4),
+  const imagesToDraw: Array<{ name: string; png: Uint8Array }> = [];
+
+  input.supervisors.slice(0, 10).forEach((s, i) => {
+    const n = i + 1;
+    setField(form, `Teilnehmende Betreuungsperson Vorund Nachname${n}`, s.name);
+    setField(form, `JULEICANummer${n}`, s.juleicaNumber);
+    setField(form, `Vollständige Anschrift StraßeNr PLZ Wohnort${n}`, s.fullAddress);
+    setField(form, `Alter${n}`, String(s.age));
+    const sigName = `Eigenhändige Unterschrift${n}`;
+    if (s.signaturePng) imagesToDraw.push({ name: sigName, png: s.signaturePng });
+    else setField(form, sigName, s.signatureText);
   });
 
-  const headerLine = `Verein: ${input.clubName}    Bez. der Maßnahme: ${input.eventTitle}    Von: ${input.startDateDe}    Bis: ${input.endDateDe}`;
-  drawTruncated(page, headerLine, 34, 522, font, 9.5, 770);
-  page.drawLine({
-    start: { x: 34, y: 517 },
-    end: { x: 807, y: 517 },
-    thickness: 0.6,
-    color: rgb(0.4, 0.4, 0.4),
+  input.participants.slice(0, 60).forEach((p, i) => {
+    const n = i + 1;
+    setField(form, `Teilnehmende Person Vorund Nachname${n}`, p.name);
+    setField(form, `StraßeNr${n}`, p.street);
+    setField(form, `PLZ${n}`, p.zip);
+    setField(form, `Wohnort${n}`, p.city);
+    setField(form, `Alter MaßnBeginn${n}`, String(p.age));
+    const sigName = n <= 10 ? `Eigenhändige Unterschrift${n}_2` : `Eigenhändige Unterschrift${n}`;
+    if (p.signaturePng) imagesToDraw.push({ name: sigName, png: p.signaturePng });
+    else setField(form, sigName, p.signatureText);
   });
+
+  // Positionen der Unterschriftsfelder vor dem Flatten ermitteln
+  const placements: Array<{ page: PDFPage; rect: { x: number; y: number; width: number; height: number }; png: Uint8Array }> = [];
+  for (const item of imagesToDraw) {
+    const box = widgetBox(form, item.name, pdfDoc);
+    if (box) placements.push({ ...box, png: item.png });
+  }
+
+  form.updateFieldAppearances(font);
+  form.flatten();
+
+  for (const p of placements) {
+    try {
+      const img = await pdfDoc.embedPng(p.png);
+      drawImageInBox(p.page, img, p.rect);
+    } catch (err) {
+      console.error("[pdf] Unterschrift konnte nicht eingebettet werden:", err);
+    }
+  }
+
+  return {
+    overflowParticipants: input.participants.slice(60),
+    overflowSupervisors: input.supervisors.slice(10),
+  };
 }
 
-function drawTableGrid(
-  page: PDFPage,
-  startX: number,
-  topY: number,
-  rowHeight: number,
-  rows: number,
-  colWidths: number[],
-  headers: string[],
+// ─── Generierte Tabellen (Fallback & Überlauf) ────────────────────────────
+
+interface Column {
+  header: string;
+  width: number;
+}
+
+async function drawGeneratedTable(
+  pdfDoc: PDFDocument,
+  title: string,
+  input: MsjPdfInput,
+  columns: Column[],
+  rows: Array<{ cells: string[]; signaturePng: Uint8Array | null; signatureText: string }>,
+  startNumber: number,
+  font: PDFFont,
   fontBold: PDFFont
 ) {
-  const totalWidth = colWidths.reduce((a, b) => a + b, 0);
-  const headerH = 24;
+  const rowH = 17;
+  const perPage = 26;
+  for (let offset = 0; offset < Math.max(rows.length, 1); offset += perPage) {
+    const page = pdfDoc.addPage(A4_LANDSCAPE);
+    drawText(page, "Teilnahmeliste für überfachliche Maßnahmen", 34, 550, fontBold, 15);
+    drawText(
+      page,
+      `Verein: ${input.clubName}    Bez. der Maßnahme: ${input.eventTitle}    Von: ${input.startDateDe}    Bis: ${input.endDateDe}`,
+      34,
+      528,
+      font,
+      9.5,
+      770
+    );
+    drawText(page, title, 34, 505, fontBold, 10, 770, rgb(0.55, 0.1, 0.4));
 
-  // Header-Zeile
-  page.drawRectangle({
-    x: startX,
-    y: topY - headerH,
-    width: totalWidth,
-    height: headerH,
-    borderColor: rgb(0.2, 0.2, 0.2),
-    borderWidth: 0.7,
-    color: rgb(0.96, 0.97, 0.98),
-  });
-
-  let cx = startX;
-  for (let i = 0; i < colWidths.length; i++) {
-    const w = colWidths[i]!;
-    if (i > 0) {
-      page.drawLine({
-        start: { x: cx, y: topY },
-        end: { x: cx, y: topY - headerH - rows * rowHeight },
-        thickness: 0.6,
-        color: rgb(0.25, 0.25, 0.25),
-      });
-    }
-    drawTruncated(page, headers[i] ?? "", cx + 4, topY - 15, fontBold, 7.8, w - 8);
-    cx += w;
-  }
-
-  // Daten-Zeilen
-  for (let r = 0; r < rows; r++) {
-    const yBottom = topY - headerH - (r + 1) * rowHeight;
+    const top = 495;
+    const totalW = columns.reduce((a, c) => a + c.width, 0);
     page.drawRectangle({
-      x: startX,
-      y: yBottom,
-      width: totalWidth,
-      height: rowHeight,
+      x: 34,
+      y: top - 22,
+      width: totalW,
+      height: 22,
+      color: rgb(0.95, 0.96, 0.98),
       borderColor: rgb(0.3, 0.3, 0.3),
       borderWidth: 0.6,
     });
+    let cx = 34;
+    for (const c of columns) {
+      drawText(page, c.header, cx + 3, top - 14, fontBold, 7.5, c.width - 6);
+      cx += c.width;
+    }
+
+    const slice = rows.slice(offset, offset + perPage);
+    for (let i = 0; i < slice.length; i++) {
+      const r = slice[i]!;
+      const y = top - 22 - (i + 1) * rowH;
+      page.drawRectangle({
+        x: 34,
+        y,
+        width: totalW,
+        height: rowH,
+        borderColor: rgb(0.35, 0.35, 0.35),
+        borderWidth: 0.5,
+      });
+      let x = 34;
+      const cells = [String(startNumber + offset + i), ...r.cells];
+      for (let c = 0; c < columns.length; c++) {
+        const col = columns[c]!;
+        if (c > 0) {
+          page.drawLine({
+            start: { x, y },
+            end: { x, y: y + rowH },
+            thickness: 0.5,
+            color: rgb(0.35, 0.35, 0.35),
+          });
+        }
+        const isSig = c === columns.length - 1;
+        if (isSig && r.signaturePng) {
+          try {
+            const img = await pdfDoc.embedPng(r.signaturePng);
+            drawImageInBox(page, img, { x, y, width: col.width, height: rowH });
+          } catch {
+            drawText(page, r.signatureText, x + 3, y + 5, font, 7, col.width - 6);
+          }
+        } else {
+          const text = isSig ? r.signatureText : cells[c] ?? "";
+          drawText(page, text, x + 3, y + 5, font, 8, col.width - 6);
+        }
+        x += col.width;
+      }
+    }
   }
 }
 
-export async function generateMsjPdf(input: MsjPdfInput): Promise<Uint8Array> {
-  const templatePath = path.join(
-    process.cwd(),
-    "public",
-    "templates",
-    "msj-teilnahmeliste.pdf"
+const SUP_COLUMNS: Column[] = [
+  { header: "Nr.", width: 28 },
+  { header: "Betreuungsperson (Vor- und Nachname)", width: 170 },
+  { header: "JULEICA-Nummer", width: 110 },
+  { header: "Vollständige Anschrift", width: 265 },
+  { header: "Alter", width: 40 },
+  { header: "Eigenhändige Unterschrift", width: 160 },
+];
+
+const PART_COLUMNS: Column[] = [
+  { header: "Nr.", width: 28 },
+  { header: "Teilnehmende Person (Vor- und Nachname)", width: 180 },
+  { header: "Straße/Nr.", width: 150 },
+  { header: "PLZ", width: 50 },
+  { header: "Wohnort", width: 120 },
+  { header: "Alter (Maßn.-Beginn)", width: 75 },
+  { header: "Eigenhändige Unterschrift", width: 170 },
+];
+
+// ─── Antragsübersicht & Bestätigung ───────────────────────────────────────
+
+async function drawSummaryPage(
+  pdfDoc: PDFDocument,
+  input: MsjPdfInput,
+  font: PDFFont,
+  fontBold: PDFFont
+) {
+  const page = pdfDoc.addPage(A4_LANDSCAPE);
+  drawText(page, "Zuschussantrag – Übersicht & Bestätigung der Vereinsvertretung", 40, 545, fontBold, 16);
+  drawText(page, `${input.programName} (${input.fundingBody})`, 40, 524, font, 10, 760, MUTED);
+
+  const facts: Array<[string, string]> = [
+    ["Verein", `${input.clubName}, ${input.clubAddress}`],
+    ["Maßnahme", input.eventTitle],
+    ["Art", input.eventTypeLabel],
+    ["Zeitraum", `${input.startDateDe} – ${input.endDateDe}`],
+    ["Ort", input.location ?? "—"],
+    ["Teilnehmende / Betreuende", `${input.participants.length} / ${input.supervisors.length}`],
+    ["Beantragter Zuschuss (unterschrieben & förderfähig)", `${input.subsidySecuredEur} EUR`],
+    ["Rechnerisch möglich (alle Einträge)", `${input.subsidyExpectedEur} EUR`],
+  ];
+  let y = 494;
+  for (const [k, v] of facts) {
+    drawText(page, k, 40, y, fontBold, 9.5, 250);
+    drawText(page, v, 300, y, font, 9.5, 500);
+    y -= 16;
+  }
+
+  y -= 8;
+  drawText(page, "Automatischer Antrags-Check", 40, y, fontBold, 11);
+  y -= 16;
+  for (const c of input.checks) {
+    const color =
+      c.status === "ok" ? rgb(0.08, 0.48, 0.22) : c.status === "warn" ? rgb(0.7, 0.45, 0.02) : rgb(0.75, 0.12, 0.12);
+    const label = c.status === "ok" ? "OK" : c.status === "warn" ? "HINWEIS" : "FEHLT";
+    drawText(page, label, 40, y, fontBold, 8.5, 60, color);
+    drawText(page, c.label, 100, y, fontBold, 8.5, 230);
+    drawText(page, c.detail, 335, y, font, 8, 470, MUTED);
+    y -= 13;
+  }
+
+  // Unterschriftsblock
+  const boxY = 50;
+  page.drawRectangle({
+    x: 40,
+    y: boxY,
+    width: 760,
+    height: 105,
+    borderColor: rgb(0.6, 0.65, 0.72),
+    borderWidth: 0.8,
+  });
+  const lines = wrap(
+    "Hiermit bestätige ich die Richtigkeit und Vollständigkeit der Angaben. Die Maßnahme wurde wie angegeben durchgeführt. Die Teilnehmenden haben ihre Teilnahme eigenhändig (elektronisch) unterschrieben; Einwilligungen nach DSGVO liegen vor bzw. sind im Antrags-Check ausgewiesen.",
+    font,
+    8.5,
+    740
   );
+  let ly = boxY + 90;
+  for (const l of lines) {
+    page.drawText(l, { x: 50, y: ly, size: 8.5, font, color: DARK });
+    ly -= 11;
+  }
+  page.drawLine({ start: { x: 50, y: boxY + 18 }, end: { x: 330, y: boxY + 18 }, thickness: 0.6, color: MUTED });
+  page.drawLine({ start: { x: 400, y: boxY + 18 }, end: { x: 780, y: boxY + 18 }, thickness: 0.6, color: MUTED });
+  drawText(page, "Ort, Datum", 50, boxY + 7, font, 7.5, 200, MUTED);
+  drawText(page, "Unterschrift der Vereinsvertretung (Name, Funktion)", 400, boxY + 7, font, 7.5, 380, MUTED);
+
+  if (input.submitter) {
+    drawText(page, input.submitter.signedAt, 50, boxY + 23, font, 9.5, 270);
+    if (input.submitter.signaturePng) {
+      try {
+        const img = await pdfDoc.embedPng(input.submitter.signaturePng);
+        drawImageInBox(page, img, { x: 400, y: boxY + 19, width: 200, height: 40 });
+      } catch {
+        /* ignore */
+      }
+    }
+    drawText(page, `${input.submitter.name}, ${input.submitter.role}`, 610, boxY + 23, font, 9, 175);
+  } else {
+    drawText(page, "ENTWURF – noch nicht von der Vereinsvertretung unterschrieben", 400, boxY + 40, fontBold, 10, 380, rgb(0.75, 0.12, 0.12));
+  }
+}
+
+function drawCertificatePage(pdfDoc: PDFDocument, input: MsjPdfInput, font: PDFFont, fontBold: PDFFont) {
+  const page = pdfDoc.addPage(A4_LANDSCAPE);
+  drawText(page, "Certificate of Integrity – Kryptografisches Audit-Protokoll", 40, 545, fontBold, 16, 760, rgb(0.06, 0.12, 0.25));
+  drawText(
+    page,
+    `Verein: ${input.clubName}  |  Maßnahme: ${input.eventTitle}  |  Förderträger: ${input.fundingBody}`,
+    40,
+    520,
+    font,
+    9.5,
+    760,
+    MUTED
+  );
+  drawText(
+    page,
+    `Hash-Kette: ${input.integrityValid ? "VERIFIZIERT (keine Manipulation erkannt)" : "WARNUNG: Abweichung erkannt"}  |  Erstellt: ${new Date().toISOString()}`,
+    40,
+    498,
+    fontBold,
+    10,
+    760,
+    input.integrityValid ? rgb(0.08, 0.48, 0.22) : rgb(0.75, 0.12, 0.12)
+  );
+  if (input.datasetHash) {
+    drawText(page, `Datensatz-Hash bei Einreichung (SHA-256): ${input.datasetHash}`, 40, 482, font, 8.5, 760, MUTED);
+  }
+  drawText(
+    page,
+    "Jede Unterschrift ist per SHA-256 mit Server-Zeitstempel und dem Hash der vorherigen Unterschrift verkettet. Unterschriftsbilder werden AES-256-GCM-verschlüsselt gespeichert.",
+    40,
+    466,
+    font,
+    8,
+    760,
+    MUTED
+  );
+
+  let y = 440;
+  const cols: Array<[string, number]> = [["Lfd.", 40], ["Anwesenheits-ID", 80], ["Hash (Vorschau)", 280], ["Server-Zeitstempel (UTC)", 400], ["Status", 640]];
+  for (const [h, x] of cols) drawText(page, h, x, y, fontBold, 8.5, 200);
+  y -= 16;
+  const details = input.integrityDetails.slice(0, 24);
+  details.forEach((d, i) => {
+    drawText(page, String(i + 1), 40, y, font, 8, 30);
+    drawText(page, d.attendanceId, 80, y, font, 8, 190);
+    drawText(page, d.hashPreview, 280, y, fontBold, 8, 110);
+    drawText(page, d.signedAt, 400, y, font, 8, 230);
+    drawText(page, d.isValid ? "GÜLTIG" : "UNGÜLTIG", 640, y, fontBold, 8, 100, d.isValid ? rgb(0.08, 0.48, 0.22) : rgb(0.75, 0.12, 0.12));
+    y -= 15;
+  });
+  if (input.integrityDetails.length > details.length) {
+    drawText(page, `… sowie ${input.integrityDetails.length - details.length} weitere verifizierte Einträge.`, 40, y, font, 8, 600, MUTED);
+  }
+}
+
+// ─── Einstiegspunkt ───────────────────────────────────────────────────────
+
+export async function generateMsjPdf(input: MsjPdfInput): Promise<Uint8Array> {
+  const templatePath = path.join(process.cwd(), "public", "templates", "msj-teilnahmeliste.pdf");
   const hasTemplate = fs.existsSync(templatePath);
 
-  const pdfDoc = hasTemplate
-    ? await PDFDocument.load(fs.readFileSync(templatePath))
-    : await PDFDocument.create();
+  const pdfDoc = hasTemplate ? await PDFDocument.load(fs.readFileSync(templatePath)) : await PDFDocument.create();
+  pdfDoc.setTitle(`Teilnahmeliste – ${sanitize(input.eventTitle)}`);
+  pdfDoc.setProducer("Vereins-Zuschuss-App");
 
   const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
 
-  let page1: PDFPage;
-  let page2: PDFPage;
-  let page3: PDFPage;
+  const toRows = {
+    sup: (list: PdfSupervisorRow[]) =>
+      list.map((s) => ({
+        cells: [s.name, s.juleicaNumber, s.fullAddress, String(s.age)],
+        signaturePng: s.signaturePng,
+        signatureText: s.signatureText,
+      })),
+    part: (list: PdfParticipantRow[]) =>
+      list.map((p) => ({
+        cells: [p.name, p.street, p.zip, p.city, String(p.age)],
+        signaturePng: p.signaturePng,
+        signatureText: p.signatureText,
+      })),
+  };
 
   if (hasTemplate && pdfDoc.getPageCount() >= 3) {
-    page1 = pdfDoc.getPage(0);
-    page2 = pdfDoc.getPage(1);
-    page3 = pdfDoc.getPage(2);
-  } else {
-    page1 = pdfDoc.addPage(A4_LANDSCAPE);
-    page2 = pdfDoc.addPage(A4_LANDSCAPE);
-    page3 = pdfDoc.addPage(A4_LANDSCAPE);
-  }
-
-  // Kopfzeilen auf allen 3 Seiten
-  fillMsjHeader(page1, input, font, hasTemplate);
-  fillMsjHeader(page2, input, font, hasTemplate);
-  fillMsjHeader(page3, input, font, hasTemplate);
-
-  // ── SEITE 1: Betreuende (1–10) + Teilnehmende (1–10) ──────────────────
-  if (!hasTemplate) {
-    page1.drawText("Teilnehmende Betreuungspersonen:", {
-      x: 34,
-      y: 492,
-      size: 10,
-      font: fontBold,
-      color: rgb(0.55, 0.1, 0.4),
-    });
-    drawTableGrid(
-      page1,
-      34,
-      485,
-      16.5,
-      10,
-      [28, 175, 115, 275, 45, 135],
-      [
-        "Nr.",
-        "Betreuungsperson (Name)",
-        "JULEICA-Nummer*",
-        "Vollständige Anschrift",
-        "Alter",
-        "Unterschrift (Hash)",
-      ],
-      fontBold
-    );
-
-    page1.drawText("Teilnehmende:", {
-      x: 34,
-      y: 268,
-      size: 10,
-      font: fontBold,
-      color: rgb(0.55, 0.1, 0.4),
-    });
-    drawTableGrid(
-      page1,
-      34,
-      261,
-      16.5,
-      10,
-      [28, 175, 170, 58, 130, 62, 150],
-      [
-        "Nr.",
-        "Teilnehmende Person",
-        "Straße/Nr.",
-        "PLZ",
-        "Wohnort",
-        "Alter",
-        "Unterschrift (Hash)",
-      ],
-      fontBold
-    );
-  }
-
-  // Betreuende 1–10 einfüllen
-  for (let i = 0; i < Math.min(10, input.supervisors.length); i++) {
-    const s = input.supervisors[i]!;
-    const y = hasTemplate ? 446 - i * 16.3 : 485 - 24 - i * 16.5 - 11.5;
-    if (!hasTemplate) drawTruncated(page1, String(i + 1), 40, y, font, 8.5, 20);
-    drawTruncated(page1, s.name, 66, y, font, 8.5, 165);
-    drawTruncated(page1, s.juleicaNumber, 242, y, font, 8.5, 108);
-    drawTruncated(page1, s.fullAddress, 358, y, font, 8.5, 265);
-    drawTruncated(page1, String(s.age), 634, y, font, 8.5, 35);
-    drawTruncated(page1, s.signatureText, 678, y, font, 7.5, 125, rgb(0.1, 0.4, 0.2));
-  }
-
-  // Teilnehmende 1–10 auf Seite 1 einfüllen
-  for (let i = 0; i < Math.min(10, input.participants.length); i++) {
-    const p = input.participants[i]!;
-    const y = hasTemplate ? 216 - i * 16.2 : 261 - 24 - i * 16.5 - 11.5;
-    if (!hasTemplate) drawTruncated(page1, String(i + 1), 40, y, font, 8.5, 20);
-    drawTruncated(page1, p.name, 66, y, font, 8.5, 165);
-    drawTruncated(page1, p.street, 242, y, font, 8.5, 160);
-    drawTruncated(page1, p.zip, 412, y, font, 8.5, 48);
-    drawTruncated(page1, p.city, 470, y, font, 8.5, 120);
-    drawTruncated(page1, String(p.age), 604, y, font, 8.5, 48);
-    drawTruncated(page1, p.signatureText, 662, y, font, 7.5, 140, rgb(0.1, 0.4, 0.2));
-  }
-
-  // ── SEITE 2: Teilnehmende 11–35 ───────────────────────────────────────
-  if (!hasTemplate) {
-    drawTableGrid(
-      page2,
-      34,
-      495,
-      16.8,
-      25,
-      [28, 175, 170, 58, 130, 62, 150],
-      [
-        "Nr.",
-        "Teilnehmende Person",
-        "Straße/Nr.",
-        "PLZ",
-        "Wohnort",
-        "Alter",
-        "Unterschrift (Hash)",
-      ],
-      fontBold
-    );
-  }
-
-  for (let i = 10; i < Math.min(35, input.participants.length); i++) {
-    const p = input.participants[i]!;
-    const idx = i - 10;
-    const y = hasTemplate ? 462 - idx * 16.8 : 495 - 24 - idx * 16.8 - 11.5;
-    if (!hasTemplate) drawTruncated(page2, String(i + 1), 40, y, font, 8.5, 20);
-    drawTruncated(page2, p.name, 66, y, font, 8.5, 165);
-    drawTruncated(page2, p.street, 242, y, font, 8.5, 160);
-    drawTruncated(page2, p.zip, 412, y, font, 8.5, 48);
-    drawTruncated(page2, p.city, 470, y, font, 8.5, 120);
-    drawTruncated(page2, String(p.age), 604, y, font, 8.5, 48);
-    drawTruncated(page2, p.signatureText, 662, y, font, 7.5, 140, rgb(0.1, 0.4, 0.2));
-  }
-
-  // ── SEITE 3: Teilnehmende 36–60 ───────────────────────────────────────
-  if (!hasTemplate) {
-    drawTableGrid(
-      page3,
-      34,
-      495,
-      16.8,
-      25,
-      [28, 175, 170, 58, 130, 62, 150],
-      [
-        "Nr.",
-        "Teilnehmende Person",
-        "Straße/Nr.",
-        "PLZ",
-        "Wohnort",
-        "Alter",
-        "Unterschrift (Hash)",
-      ],
-      fontBold
-    );
-  }
-
-  for (let i = 35; i < Math.min(60, input.participants.length); i++) {
-    const p = input.participants[i]!;
-    const idx = i - 35;
-    const y = hasTemplate ? 462 - idx * 16.8 : 495 - 24 - idx * 16.8 - 11.5;
-    if (!hasTemplate) drawTruncated(page3, String(i + 1), 40, y, font, 8.5, 20);
-    drawTruncated(page3, p.name, 66, y, font, 8.5, 165);
-    drawTruncated(page3, p.street, 242, y, font, 8.5, 160);
-    drawTruncated(page3, p.zip, 412, y, font, 8.5, 48);
-    drawTruncated(page3, p.city, 470, y, font, 8.5, 120);
-    drawTruncated(page3, String(p.age), 604, y, font, 8.5, 48);
-    drawTruncated(page3, p.signatureText, 662, y, font, 7.5, 140, rgb(0.1, 0.4, 0.2));
-  }
-
-  // ── ANHANG (Seite 4): Certificate of Integrity ────────────────────────
-  const certPage = pdfDoc.addPage(A4_LANDSCAPE);
-  certPage.drawText("Certificate of Integrity — Kryptografisches Audit-Protokoll", {
-    x: 40,
-    y: 545,
-    size: 16,
-    font: fontBold,
-    color: rgb(0.06, 0.12, 0.25),
-  });
-
-  certPage.drawText(
-    sanitizeWinAnsi(
-      `Verein: ${input.clubName}  |  Maßnahme: ${input.eventTitle}  |  Förderträger: ${input.fundingBody}  |  Berechneter Zuschuss: ${input.calculatedTotalEur} EUR`
-    ),
-    { x: 40, y: 518, size: 9.5, font, color: rgb(0.25, 0.3, 0.38) }
-  );
-
-  certPage.drawText(
-    sanitizeWinAnsi(
-      `Hash-Chain Integritätsstatus: ${
-        input.integrityValid ? "VERIFIZIERT (KEINE MANIPULATION)" : "WARNUNG: ABWEICHUNG ERKANNT"
-      }  |  Erstellt am: ${new Date().toISOString()}`
-    ),
-    {
-      x: 40,
-      y: 496,
-      size: 10,
-      font: fontBold,
-      color: input.integrityValid ? rgb(0.08, 0.48, 0.22) : rgb(0.75, 0.12, 0.12),
+    const overflow = await fillTemplate(pdfDoc, input, font);
+    if (overflow.overflowSupervisors.length > 0) {
+      await drawGeneratedTable(pdfDoc, "Weitere Betreuungspersonen", input, SUP_COLUMNS, toRows.sup(overflow.overflowSupervisors), 11, font, fontBold);
     }
-  );
-
-  certPage.drawText(
-    "Hinweis: Unterschriften werden nicht als wiederverwendbare Bilddatei (PNG) gespeichert, sondern per SHA-256 + Server-NTP-Zeitstempel verkettet.",
-    { x: 40, y: 476, size: 8.5, font, color: rgb(0.35, 0.4, 0.48) }
-  );
-
-  let cy = 445;
-  certPage.drawText("Lfd.", { x: 40, y: cy, size: 8.5, font: fontBold });
-  certPage.drawText("Anwesenheits-ID", { x: 80, y: cy, size: 8.5, font: fontBold });
-  certPage.drawText("SHA-256 Signatur-Hash (Vorschau)", {
-    x: 280,
-    y: cy,
-    size: 8.5,
-    font: fontBold,
-  });
-  certPage.drawText("Server-NTP Zeitstempel (UTC)", {
-    x: 480,
-    y: cy,
-    size: 8.5,
-    font: fontBold,
-  });
-  certPage.drawText("Status", { x: 700, y: cy, size: 8.5, font: fontBold });
-
-  cy -= 18;
-  for (let i = 0; i < Math.min(22, input.integrityDetails.length); i++) {
-    const item = input.integrityDetails[i]!;
-    certPage.drawText(String(i + 1), { x: 40, y: cy, size: 8, font });
-    certPage.drawText(item.attendanceId, { x: 80, y: cy, size: 8, font });
-    certPage.drawText(item.hashPreview, { x: 280, y: cy, size: 8, font: fontBold });
-    certPage.drawText(item.signedAt, { x: 480, y: cy, size: 8, font });
-    certPage.drawText(item.isValid ? "GUELTIG" : "UNGUELTIG", {
-      x: 700,
-      y: cy,
-      size: 8,
-      font: fontBold,
-      color: item.isValid ? rgb(0.08, 0.48, 0.22) : rgb(0.75, 0.12, 0.12),
-    });
-    cy -= 16;
+    if (overflow.overflowParticipants.length > 0) {
+      await drawGeneratedTable(pdfDoc, "Weitere Teilnehmende", input, PART_COLUMNS, toRows.part(overflow.overflowParticipants), 61, font, fontBold);
+    }
+  } else {
+    await drawGeneratedTable(pdfDoc, "Teilnehmende Betreuungspersonen", input, SUP_COLUMNS, toRows.sup(input.supervisors), 1, font, fontBold);
+    await drawGeneratedTable(pdfDoc, "Teilnehmende", input, PART_COLUMNS, toRows.part(input.participants), 1, font, fontBold);
   }
+
+  await drawSummaryPage(pdfDoc, input, font, fontBold);
+  drawCertificatePage(pdfDoc, input, font, fontBold);
 
   return await pdfDoc.save();
 }

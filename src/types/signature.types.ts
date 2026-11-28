@@ -30,6 +30,8 @@ export interface SignaturePayload {
   /** Client-seitiger Zeitstempel (ms) – nur für Drift-Prüfung */
   clientTimestamp: number;
   deviceHint?: string;
+  /** PNG der Unterschrift (data:image/png;base64,…) – wird verschlüsselt gespeichert */
+  imageDataUrl?: string;
 }
 
 /** Ergebnis der recordSignature Server Action */

@@ -1,4 +1,4 @@
-// src/middleware.ts
+// src/proxy.ts (Next 16: ehemals middleware.ts)
 import NextAuth from "next-auth";
 import { authConfig } from "@/lib/auth.config";
 

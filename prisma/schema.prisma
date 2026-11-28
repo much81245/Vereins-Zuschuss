@@ -77,6 +77,8 @@ model Club {
   phone          String?
   /// Vereinslogo als Base64-String für PDF-Header
   logoBase64     String?
+  /// Einladungscode, mit dem sich Übungsleiter dem Verein anschließen
+  inviteCode     String? @unique @db.VarChar(16)
 
   users        User[]
   participants Participant[]
@@ -271,6 +273,14 @@ model Event {
   /// Gesperrte Events können nicht mehr verändert werden
   isLocked Boolean @default(false)
 
+  /// Antragsteller (Vereinsvertretung) – elektronische Unterschrift bei Einreichung
+  submitterName            String?
+  submitterRole            String?
+  /// AES-256-GCM verschlüsseltes PNG der Antragsteller-Unterschrift
+  submitterSignatureCipher String? @db.Text
+  /// E-Mail-Adresse, an die der Antrag versendet wurde
+  submittedTo              String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -348,6 +358,12 @@ model SignatureRecord {
   ipHash String? @db.VarChar(64)
   uaHash String? @db.VarChar(64)
 
+  /// AES-256-GCM verschlüsseltes PNG der handschriftlichen Unterschrift
+  /// (wird ausschließlich zum Einfügen in den Förderantrag entschlüsselt)
+  imageCipher String? @db.Text
+  /// SHA-256 des unverschlüsselten Bildes (Bindung Bild ↔ Hash-Kette)
+  imageHash   String? @db.VarChar(64)
+
   /// Hash-Chaining: Referenz auf den Hash des vorherigen Eintrags im Event
   /// → Manipulationen brechen alle nachfolgenden Hashes
   previousHash String? @db.VarChar(64)
@@ -357,4 +373,45 @@ model SignatureRecord {
   // attendanceId hat bereits @@unique → @@index wäre redundant
   @@index([signedAt])
   @@index([signatureHash])
+}
+
+// ═══════════════════════════════════════════════════════════════
+// FÖRDERRICHTLINIEN-MONITOR (Crawler, Bayern)
+// ═══════════════════════════════════════════════════════════════
+
+model GuidelineSource {
+  id            String    @id @default(cuid())
+  /// Schlüssel des Förderprogramms aus src/lib/subsidy/programs.ts
+  programKey    String
+  url           String    @unique
+  title         String
+  lastCheckedAt DateTime?
+  lastStatus    String?   @db.VarChar(40)
+  contentHash   String?   @db.VarChar(64)
+  changedAt     DateTime?
+  /// Gefundene Beträge / Schlüsselbegriffe (JSON-String)
+  extractedFacts String?  @db.Text
+  excerpt       String?   @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([programKey])
+}
+
+// ═══════════════════════════════════════════════════════════════
+// DSGVO AUDIT-LOG (Art. 5 Abs. 2 Rechenschaftspflicht)
+// ═══════════════════════════════════════════════════════════════
+
+model AuditLog {
+  id       String   @id @default(cuid())
+  clubId   String
+  userId   String?
+  action   String   @db.VarChar(60)
+  entity   String   @db.VarChar(60)
+  entityId String?
+  details  String?  @db.Text
+  createdAt DateTime @default(now())
+
+  @@index([clubId, createdAt])
 }

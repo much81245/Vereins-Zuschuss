@@ -9,6 +9,7 @@ import {
   ConsentForm,
   LicenseForm,
 } from "@/components/participants/ParticipantDetailForms";
+import { PrivacyPanel } from "@/components/participants/PrivacyPanel";
 
 function formatDateDe(val: unknown): string {
   const s = val instanceof Date ? val.toISOString() : String(val);
@@ -125,16 +126,20 @@ async function ParticipantDetailContent({
         />
         <LicenseForm participantId={participant.id} />
       </div>
+
+      <PrivacyPanel
+        participantId={participant.id}
+        name={`${participant.firstName} ${participant.lastName}`}
+      />
     </div>
   );
 }
 
-export default async function ParticipantDetailPage({
+export default function ParticipantDetailPage({
   params,
 }: {
   params: Promise<{ participantId: string }>;
 }) {
-  const { participantId } = await params;
 
   return (
     <Suspense
@@ -142,7 +147,12 @@ export default async function ParticipantDetailPage({
         <div className="h-64 rounded-2xl bg-slate-200 animate-pulse" />
       }
     >
-      <ParticipantDetailContent participantId={participantId} />
+      <ParticipantDetailContentFromParams params={params} />
     </Suspense>
   );
+}
+
+async function ParticipantDetailContentFromParams({ params }: { params: Promise<{ participantId: string }> }) {
+  const { participantId } = await params;
+  return <ParticipantDetailContent participantId={participantId} />;
 }

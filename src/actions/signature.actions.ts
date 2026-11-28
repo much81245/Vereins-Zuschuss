@@ -5,6 +5,8 @@ import { createHash } from "crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/prisma";
+import { auth } from "@/lib/auth";
+import { encryptField, isValidSignaturePng, sha256Hex } from "@/lib/crypto/fieldEncryption";
 import { computeSignatureHash, verifySignatureHash } from "@/lib/crypto/signatureHash";
 import type { SignaturePayload, SignatureResult, IntegrityDetail } from "@/types/signature.types";
 
@@ -24,9 +26,9 @@ const StrokeSchema = z.object({
 });
 
 const SignaturePayloadSchema = z.object({
-  attendanceId: z.string().cuid(),
-  eventId: z.string().cuid(),
-  participantId: z.string().cuid(),
+  attendanceId: z.string().min(1).max(40),
+  eventId: z.string().min(1).max(40),
+  participantId: z.string().min(1).max(40),
   eventDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   strokes: z
     .array(StrokeSchema)
@@ -34,6 +36,7 @@ const SignaturePayloadSchema = z.object({
     .max(500, "Zu viele Striche – bitte erneut unterschreiben"),
   clientTimestamp: z.number().positive(),
   deviceHint: z.string().max(100).optional(),
+  imageDataUrl: z.string().max(400_000).optional(),
 });
 
 // ─── Hilfsfunktionen ─────────────────────────────────────────
@@ -54,6 +57,12 @@ export async function recordSignature(
   payload: SignaturePayload,
   requestMeta?: { ip?: string; userAgent?: string }
 ): Promise<SignatureResult> {
+  // 0. Nur angemeldete Vereinsmitglieder dürfen Unterschriften erfassen
+  const session = await auth();
+  if (!session?.user?.clubId) {
+    return { success: false, error: "Nicht authentifiziert" };
+  }
+
   // 1. Payload validieren
   const parsed = SignaturePayloadSchema.safeParse(payload);
   if (!parsed.success) {
@@ -70,7 +79,13 @@ export async function recordSignature(
     .include("signature", (s) => s.select("id"))
     .first();
 
-  if (!attendance || !attendance.event) {
+  if (
+    !attendance ||
+    !attendance.event ||
+    attendance.event.clubId !== session.user.clubId ||
+    attendance.eventId !== data.eventId ||
+    attendance.participantId !== data.participantId
+  ) {
     return { success: false, error: "Anwesenheitseintrag nicht gefunden" };
   }
   if (attendance.event.isLocked) {
@@ -125,6 +140,11 @@ export async function recordSignature(
   const ipHash = requestMeta?.ip ? hashPII(requestMeta.ip) : undefined;
   const uaHash = requestMeta?.userAgent ? hashPII(requestMeta.userAgent) : undefined;
 
+  // 8b. Unterschriftsbild verschlüsseln (AES-256-GCM) – nur für den Förderantrag
+  const imageOk = isValidSignaturePng(data.imageDataUrl);
+  const imageCipher = imageOk ? encryptField(data.imageDataUrl!) : null;
+  const imageHash = imageOk ? sha256Hex(data.imageDataUrl!) : null;
+
   // 9. Transaktion: SignatureRecord erstellen + Attendance updaten
   try {
     await db.transaction(async (tx) => {
@@ -139,6 +159,8 @@ export async function recordSignature(
         ipHash: ipHash ?? null,
         uaHash: uaHash ?? null,
         previousHash: lastSignature?.signatureHash ?? null,
+        imageCipher,
+        imageHash,
       });
 
       await tx.orm.public.DailyAttendance
@@ -163,8 +185,23 @@ export async function recordSignature(
 // ─── Integrity-Check für Certificate of Integrity ────────────
 
 export async function verifyEventIntegrity(
-  eventId: string
+  eventId: string,
+  clubId?: string
 ): Promise<{ valid: boolean; details: IntegrityDetail[] }> {
+  if (clubId) {
+    const ev = await db.orm.public.Event.where({ id: eventId, clubId }).select("id").first();
+    if (!ev) return { valid: false, details: [] };
+  } else {
+    const session = await auth();
+    const ev = session?.user?.clubId
+      ? await db.orm.public.Event
+          .where({ id: eventId, clubId: session.user.clubId })
+          .select("id")
+          .first()
+      : null;
+    if (!ev) return { valid: false, details: [] };
+  }
+
   const attendances = await db.orm.public.DailyAttendance
     .where({ eventId })
     .select("id", "participantId", "date", "eventId")

@@ -8,33 +8,44 @@
     "start": "next start",
     "lint": "eslint",
     "postinstall": "prisma skills sync || exit 0",
-    "contract:emit": "prisma contract emit"
+    "contract:emit": "prisma contract emit",
+    "seed": "tsx scripts/seed-demo.ts",
+    "demo-files": "tsx scripts/make-demo-files.ts",
+    "db:update": "prisma db update"
   },
   "dependencies": {
     "@prisma/client": "^7.10.1",
     "@prisma/orm-postgres": "^8.0.0-rc.25",
     "bcryptjs": "^3.0.3",
     "dotenv": "^18.0.10",
+    "exceljs": "^4.4.0",
     "lucide-react": "^1.82.0",
     "next": "16.4.6",
     "next-auth": "^5.0.0-beta.32",
+    "nodemailer": "^8.0.11",
+    "papaparse": "^5.5.3",
     "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^4.10.38",
     "perfect-freehand": "^1.2.3",
     "pg": "^8.23.1",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "tesseract.js": "^5.1.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^20",
+    "@types/nodemailer": "^8.0.2",
+    "@types/papaparse": "^5.5.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "prisma": "^8.0.0-rc.36",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.15",
     "typescript": "^5"
   }
 }

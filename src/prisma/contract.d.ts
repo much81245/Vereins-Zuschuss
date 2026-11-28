@@ -18,9 +18,9 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'3aed49ced385388a1d046bb8a48cc11203c6efb0147f7181303d5aeea91507f8'>;
+  StorageHashBase<'c9db68a69521334132bd14a7dbb9315a11eb410e1c8fee6239be935f3069f232'>;
 export type ExecutionHash =
-  ExecutionHashBase<'466c31331eb5224e9940d18115d41a007f9200ad0b692a0ba336022cd5cbec17'>;
+  ExecutionHashBase<'7ebefb715d96dedff913c76dafe70999dd7b28f1fc7389cd847edd2945b5a970'>;
 export type ProfileHash =
   ProfileHashBase<'3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2'>;
 
@@ -408,11 +408,23 @@ export namespace Models {
     user: public_User;
     readonly [RelationKeys]?: 'user';
   };
+  export type public_AuditLog = {
+    action: FieldOutputTypes['public']['AuditLog']['action'];
+    clubId: FieldOutputTypes['public']['AuditLog']['clubId'];
+    createdAt: FieldOutputTypes['public']['AuditLog']['createdAt'];
+    details: FieldOutputTypes['public']['AuditLog']['details'];
+    entity: FieldOutputTypes['public']['AuditLog']['entity'];
+    entityId: FieldOutputTypes['public']['AuditLog']['entityId'];
+    id: FieldOutputTypes['public']['AuditLog']['id'];
+    userId: FieldOutputTypes['public']['AuditLog']['userId'];
+    readonly [RelationKeys]?: never;
+  };
   export type public_Club = {
     city: FieldOutputTypes['public']['Club']['city'];
     createdAt: FieldOutputTypes['public']['Club']['createdAt'];
     email: FieldOutputTypes['public']['Club']['email'];
     id: FieldOutputTypes['public']['Club']['id'];
+    inviteCode: FieldOutputTypes['public']['Club']['inviteCode'];
     logoBase64: FieldOutputTypes['public']['Club']['logoBase64'];
     name: FieldOutputTypes['public']['Club']['name'];
     phone: FieldOutputTypes['public']['Club']['phone'];
@@ -465,6 +477,10 @@ export namespace Models {
     startDate: FieldOutputTypes['public']['Event']['startDate'];
     submissionDeadline: FieldOutputTypes['public']['Event']['submissionDeadline'];
     submittedAt: FieldOutputTypes['public']['Event']['submittedAt'];
+    submittedTo: FieldOutputTypes['public']['Event']['submittedTo'];
+    submitterName: FieldOutputTypes['public']['Event']['submitterName'];
+    submitterRole: FieldOutputTypes['public']['Event']['submitterRole'];
+    submitterSignatureCipher: FieldOutputTypes['public']['Event']['submitterSignatureCipher'];
     supervisorCount: FieldOutputTypes['public']['Event']['supervisorCount'];
     title: FieldOutputTypes['public']['Event']['title'];
     updatedAt: FieldOutputTypes['public']['Event']['updatedAt'];
@@ -472,6 +488,21 @@ export namespace Models {
     dailyLists: public_DailyAttendance[];
     manager: public_User;
     readonly [RelationKeys]?: 'club' | 'dailyLists' | 'manager';
+  };
+  export type public_GuidelineSource = {
+    changedAt: FieldOutputTypes['public']['GuidelineSource']['changedAt'];
+    contentHash: FieldOutputTypes['public']['GuidelineSource']['contentHash'];
+    createdAt: FieldOutputTypes['public']['GuidelineSource']['createdAt'];
+    excerpt: FieldOutputTypes['public']['GuidelineSource']['excerpt'];
+    extractedFacts: FieldOutputTypes['public']['GuidelineSource']['extractedFacts'];
+    id: FieldOutputTypes['public']['GuidelineSource']['id'];
+    lastCheckedAt: FieldOutputTypes['public']['GuidelineSource']['lastCheckedAt'];
+    lastStatus: FieldOutputTypes['public']['GuidelineSource']['lastStatus'];
+    programKey: FieldOutputTypes['public']['GuidelineSource']['programKey'];
+    title: FieldOutputTypes['public']['GuidelineSource']['title'];
+    updatedAt: FieldOutputTypes['public']['GuidelineSource']['updatedAt'];
+    url: FieldOutputTypes['public']['GuidelineSource']['url'];
+    readonly [RelationKeys]?: never;
   };
   export type public_License = {
     createdAt: FieldOutputTypes['public']['License']['createdAt'];
@@ -533,6 +564,8 @@ export namespace Models {
     createdAt: FieldOutputTypes['public']['SignatureRecord']['createdAt'];
     deviceHint: FieldOutputTypes['public']['SignatureRecord']['deviceHint'];
     id: FieldOutputTypes['public']['SignatureRecord']['id'];
+    imageCipher: FieldOutputTypes['public']['SignatureRecord']['imageCipher'];
+    imageHash: FieldOutputTypes['public']['SignatureRecord']['imageHash'];
     ipHash: FieldOutputTypes['public']['SignatureRecord']['ipHash'];
     previousHash: FieldOutputTypes['public']['SignatureRecord']['previousHash'];
     signatureHash: FieldOutputTypes['public']['SignatureRecord']['signatureHash'];
@@ -571,9 +604,11 @@ export namespace Models {
 export declare const models: {
   public: {
     Account: Models.public_Account;
+    AuditLog: Models.public_AuditLog;
     Club: Models.public_Club;
     DailyAttendance: Models.public_DailyAttendance;
     Event: Models.public_Event;
+    GuidelineSource: Models.public_GuidelineSource;
     License: Models.public_License;
     Participant: Models.public_Participant;
     ParticipantConsent: Models.public_ParticipantConsent;
@@ -701,6 +736,72 @@ type ContractBase = Omit<
                 },
               ];
             };
+            readonly AuditLog: {
+              columns: {
+                readonly action: {
+                  readonly dataType: 'pg/varchar';
+                  readonly codecId: 'sql/varchar@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly length: 60 };
+                  readonly many: false;
+                };
+                readonly clubId: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly createdAt: {
+                  readonly dataType: 'pg/timestamp';
+                  readonly codecId: 'pg/timestamp-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly details: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly entity: {
+                  readonly dataType: 'pg/varchar';
+                  readonly codecId: 'sql/varchar@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly length: 60 };
+                  readonly many: false;
+                };
+                readonly entityId: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly id: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly userId: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'AuditLog_clubId_createdAt_idx';
+                  readonly columns: readonly ['clubId', 'createdAt'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [];
+            };
             readonly Club: {
               columns: {
                 readonly city: {
@@ -727,6 +828,13 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly inviteCode: {
+                  readonly dataType: 'pg/varchar';
+                  readonly codecId: 'sql/varchar@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly length: 16 };
                   readonly many: false;
                 };
                 readonly logoBase64: {
@@ -784,6 +892,11 @@ type ContractBase = Omit<
               primaryKey: { readonly columns: readonly ['id'] };
               uniques: readonly [];
               indexes: readonly [
+                {
+                  readonly name: 'Club_inviteCode_key';
+                  readonly columns: readonly ['inviteCode'];
+                  readonly unique: true;
+                },
                 {
                   readonly name: 'Club_registrationNo_key';
                   readonly columns: readonly ['registrationNo'];
@@ -1083,6 +1196,30 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                   readonly many: false;
                 };
+                readonly submittedTo: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly submitterName: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly submitterRole: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly submitterSignatureCipher: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly supervisorCount: {
                   readonly dataType: 'pg/int4';
                   readonly codecId: 'pg/int4@1';
@@ -1158,6 +1295,104 @@ type ContractBase = Omit<
                   };
                 },
               ];
+            };
+            readonly GuidelineSource: {
+              columns: {
+                readonly changedAt: {
+                  readonly dataType: 'pg/timestamp';
+                  readonly codecId: 'pg/timestamp-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly contentHash: {
+                  readonly dataType: 'pg/varchar';
+                  readonly codecId: 'sql/varchar@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly length: 64 };
+                  readonly many: false;
+                };
+                readonly createdAt: {
+                  readonly dataType: 'pg/timestamp';
+                  readonly codecId: 'pg/timestamp-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly excerpt: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly extractedFacts: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly id: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly lastCheckedAt: {
+                  readonly dataType: 'pg/timestamp';
+                  readonly codecId: 'pg/timestamp-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly lastStatus: {
+                  readonly dataType: 'pg/varchar';
+                  readonly codecId: 'sql/varchar@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly length: 40 };
+                  readonly many: false;
+                };
+                readonly programKey: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly title: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly updatedAt: {
+                  readonly dataType: 'pg/timestamp';
+                  readonly codecId: 'pg/timestamp-date@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly url: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'GuidelineSource_programKey_idx';
+                  readonly columns: readonly ['programKey'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'GuidelineSource_url_key';
+                  readonly columns: readonly ['url'];
+                  readonly unique: true;
+                },
+              ];
+              foreignKeys: readonly [];
             };
             readonly License: {
               columns: {
@@ -1569,6 +1804,19 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly many: false;
                 };
+                readonly imageCipher: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly imageHash: {
+                  readonly dataType: 'pg/varchar';
+                  readonly codecId: 'sql/varchar@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly length: 64 };
+                  readonly many: false;
+                };
                 readonly ipHash: {
                   readonly dataType: 'pg/varchar';
                   readonly codecId: 'sql/varchar@1';
@@ -1835,12 +2083,17 @@ type ContractBase = Omit<
   readonly targetFamily: 'sql';
   readonly roots: {
     readonly Account: { readonly namespace: 'public' & NamespaceId; readonly model: 'Account' };
+    readonly AuditLog: { readonly namespace: 'public' & NamespaceId; readonly model: 'AuditLog' };
     readonly Club: { readonly namespace: 'public' & NamespaceId; readonly model: 'Club' };
     readonly DailyAttendance: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'DailyAttendance';
     };
     readonly Event: { readonly namespace: 'public' & NamespaceId; readonly model: 'Event' };
+    readonly GuidelineSource: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'GuidelineSource';
+    };
     readonly License: { readonly namespace: 'public' & NamespaceId; readonly model: 'License' };
     readonly Participant: {
       readonly namespace: 'public' & NamespaceId;
@@ -1946,6 +2199,69 @@ type ContractBase = Omit<
               };
             };
           };
+          readonly AuditLog: {
+            readonly fields: {
+              readonly action: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'sql/varchar@1';
+                  readonly typeParams: { readonly length: 60 };
+                };
+              };
+              readonly clubId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly details: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly entity: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'sql/varchar@1';
+                  readonly typeParams: { readonly length: 60 };
+                };
+              };
+              readonly entityId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly userId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'AuditLog';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly action: { readonly column: 'action' };
+                readonly clubId: { readonly column: 'clubId' };
+                readonly createdAt: { readonly column: 'createdAt' };
+                readonly details: { readonly column: 'details' };
+                readonly entity: { readonly column: 'entity' };
+                readonly entityId: { readonly column: 'entityId' };
+                readonly id: { readonly column: 'id' };
+                readonly userId: { readonly column: 'userId' };
+              };
+            };
+          };
           readonly Club: {
             readonly fields: {
               readonly city: {
@@ -1967,6 +2283,14 @@ type ContractBase = Omit<
               readonly id: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly inviteCode: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'sql/varchar@1';
+                  readonly typeParams: { readonly length: 16 };
+                };
               };
               readonly logoBase64: {
                 readonly nullable: true;
@@ -2053,6 +2377,7 @@ type ContractBase = Omit<
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly email: { readonly column: 'email' };
                 readonly id: { readonly column: 'id' };
+                readonly inviteCode: { readonly column: 'inviteCode' };
                 readonly logoBase64: { readonly column: 'logoBase64' };
                 readonly name: { readonly column: 'name' };
                 readonly phone: { readonly column: 'phone' };
@@ -2302,6 +2627,22 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                 };
               };
+              readonly submittedTo: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly submitterName: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly submitterRole: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly submitterSignatureCipher: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly supervisorCount: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
@@ -2374,9 +2715,108 @@ type ContractBase = Omit<
                 readonly startDate: { readonly column: 'startDate' };
                 readonly submissionDeadline: { readonly column: 'submissionDeadline' };
                 readonly submittedAt: { readonly column: 'submittedAt' };
+                readonly submittedTo: { readonly column: 'submittedTo' };
+                readonly submitterName: { readonly column: 'submitterName' };
+                readonly submitterRole: { readonly column: 'submitterRole' };
+                readonly submitterSignatureCipher: { readonly column: 'submitterSignatureCipher' };
                 readonly supervisorCount: { readonly column: 'supervisorCount' };
                 readonly title: { readonly column: 'title' };
                 readonly updatedAt: { readonly column: 'updatedAt' };
+              };
+            };
+          };
+          readonly GuidelineSource: {
+            readonly fields: {
+              readonly changedAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly contentHash: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'sql/varchar@1';
+                  readonly typeParams: { readonly length: 64 };
+                };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly excerpt: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly extractedFacts: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly lastCheckedAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly lastStatus: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'sql/varchar@1';
+                  readonly typeParams: { readonly length: 40 };
+                };
+              };
+              readonly programKey: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly title: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly updatedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly url: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'GuidelineSource';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly changedAt: { readonly column: 'changedAt' };
+                readonly contentHash: { readonly column: 'contentHash' };
+                readonly createdAt: { readonly column: 'createdAt' };
+                readonly excerpt: { readonly column: 'excerpt' };
+                readonly extractedFacts: { readonly column: 'extractedFacts' };
+                readonly id: { readonly column: 'id' };
+                readonly lastCheckedAt: { readonly column: 'lastCheckedAt' };
+                readonly lastStatus: { readonly column: 'lastStatus' };
+                readonly programKey: { readonly column: 'programKey' };
+                readonly title: { readonly column: 'title' };
+                readonly updatedAt: { readonly column: 'updatedAt' };
+                readonly url: { readonly column: 'url' };
               };
             };
           };
@@ -2761,6 +3201,18 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly imageCipher: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly imageHash: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'sql/varchar@1';
+                  readonly typeParams: { readonly length: 64 };
+                };
+              };
               readonly ipHash: {
                 readonly nullable: true;
                 readonly type: {
@@ -2837,6 +3289,8 @@ type ContractBase = Omit<
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly deviceHint: { readonly column: 'deviceHint' };
                 readonly id: { readonly column: 'id' };
+                readonly imageCipher: { readonly column: 'imageCipher' };
+                readonly imageHash: { readonly column: 'imageHash' };
                 readonly ipHash: { readonly column: 'ipHash' };
                 readonly previousHash: { readonly column: 'previousHash' };
                 readonly signatureHash: { readonly column: 'signatureHash' };
@@ -3054,6 +3508,26 @@ type ContractBase = Omit<
             readonly params: { readonly precision: 3 };
           };
           readonly ref: {
+            readonly entry: 'AuditLog';
+            readonly field: 'createdAt';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: { readonly id: 'cuid2'; readonly kind: 'generator' };
+          readonly ref: {
+            readonly entry: 'AuditLog';
+            readonly field: 'id';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
+          readonly ref: {
             readonly entry: 'Club';
             readonly field: 'createdAt';
             readonly namespace: 'public';
@@ -3154,6 +3628,43 @@ type ContractBase = Omit<
           };
           readonly ref: {
             readonly entry: 'Event';
+            readonly field: 'updatedAt';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
+          readonly ref: {
+            readonly entry: 'GuidelineSource';
+            readonly field: 'createdAt';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: { readonly id: 'cuid2'; readonly kind: 'generator' };
+          readonly ref: {
+            readonly entry: 'GuidelineSource';
+            readonly field: 'id';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
+          readonly onUpdate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
+          readonly ref: {
+            readonly entry: 'GuidelineSource';
             readonly field: 'updatedAt';
             readonly namespace: 'public';
           };

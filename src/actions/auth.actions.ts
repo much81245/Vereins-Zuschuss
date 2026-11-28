@@ -6,6 +6,7 @@ import { AuthError } from "next-auth";
 import { z } from "zod";
 import { signIn, signOut } from "@/lib/auth";
 import { db } from "@/lib/prisma";
+import { generateInviteCode } from "@/lib/inviteCode";
 
 const registerSchema = z.object({
   clubName: z.string().min(2, "Vereinsname erforderlich").max(150),
@@ -90,6 +91,7 @@ export async function registerClubAndAdmin(
         city: data.clubCity,
         email: data.email,
         registrationNo: data.registrationNo ?? null,
+        inviteCode: generateInviteCode(),
       });
 
       await tx.orm.public.User.create({
@@ -112,6 +114,55 @@ export async function registerClubAndAdmin(
       password: data.password,
       redirectTo: "/dashboard",
     });
+    return {};
+  } catch (error) {
+    if (error instanceof AuthError) {
+      return { error: "Konto erstellt, aber automatische Anmeldung fehlgeschlagen." };
+    }
+    throw error;
+  }
+}
+
+const joinSchema = z.object({
+  inviteCode: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{6,16}$/, "Ungültiger Einladungscode"),
+  name: z.string().trim().min(2, "Name erforderlich").max(100),
+  email: z.string().email("Gültige E-Mail-Adresse erforderlich"),
+  password: z.string().min(8, "Passwort muss mindestens 8 Zeichen haben"),
+});
+
+/** Übungsleiter/in tritt einem bestehenden Verein per Einladungscode bei */
+export async function joinClubAsTrainer(
+  _prevState: AuthActionState | undefined,
+  formData: FormData
+): Promise<AuthActionState> {
+  const parsed = joinSchema.safeParse({
+    inviteCode: String(formData.get("inviteCode") ?? ""),
+    name: String(formData.get("name") ?? ""),
+    email: String(formData.get("email") ?? "").trim().toLowerCase(),
+    password: String(formData.get("password") ?? ""),
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Ungültige Eingaben." };
+  }
+  const data = parsed.data;
+
+  const club = await db.orm.public.Club.where({ inviteCode: data.inviteCode }).first();
+  if (!club) return { error: "Einladungscode nicht gefunden. Bitte beim Vereins-Admin nachfragen." };
+
+  const existingUser = await db.orm.public.User.where({ email: data.email }).first();
+  if (existingUser) return { error: "Diese E-Mail-Adresse ist bereits registriert." };
+
+  await db.orm.public.User.create({
+    email: data.email,
+    name: data.name,
+    passwordHash: await bcrypt.hash(data.password, 12),
+    role: "TRAINER",
+    isActive: true,
+    clubId: club.id,
+  });
+
+  try {
+    await signIn("credentials", { email: data.email, password: data.password, redirectTo: "/dashboard" });
     return {};
   } catch (error) {
     if (error instanceof AuthError) {

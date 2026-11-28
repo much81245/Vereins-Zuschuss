@@ -1,28 +1,33 @@
 // src/lib/subsidy/calculator.ts
-// MSJ Zuschuss-Berechnungslogik
+// Zuschuss-Berechnungslogik (Regelwerk: src/lib/subsidy/programs.ts)
 
 import type { SubsidyCalculation, SupervisorRatioCheck } from "@/types/subsidy.types";
+import { FUNDING_PROGRAMS, getProgram } from "@/lib/subsidy/programs";
 
+const MSJ = FUNDING_PROGRAMS.MSJ;
+
+/** Standardwerte (MSJ) – für programmspezifische Werte getProgram() verwenden */
 export const SUBSIDY_RATES = {
-  DAY_CAMP: 5.0,    // € pro Tag / Person (ab 2h Dauer)
-  OVERNIGHT: 12.0,  // € pro Übernachtung / Person
-  MAX_OVERNIGHTS: 21, // maximal anrechenbare Übernachtungen
-  MIN_DURATION_HOURS: 2, // Mindeststunden für Tagesmaßnahme
-  PARTICIPANTS_PER_SUPERVISOR: 15, // Betreuungsschlüssel
-  MIN_AGE: 6,
-  MAX_AGE: 23,
+  DAY_CAMP: MSJ.rates.dayCamp,
+  OVERNIGHT: MSJ.rates.overnight,
+  MAX_OVERNIGHTS: MSJ.limits.maxOvernights,
+  MIN_DURATION_HOURS: MSJ.limits.minDurationHours,
+  PARTICIPANTS_PER_SUPERVISOR: MSJ.limits.participantsPerSupervisor,
+  MIN_AGE: MSJ.limits.minAge,
+  MAX_AGE: MSJ.limits.maxAge,
 } as const;
 
-/** Zuschussberechnung für Tagesmaßnahmen */
 export function calculateDayCampSubsidy(
   participantCount: number,
   dayCount: number,
-  durationHoursPerDay: number
+  durationHoursPerDay: number,
+  fundingBody?: string
 ): SubsidyCalculation {
-  if (durationHoursPerDay < SUBSIDY_RATES.MIN_DURATION_HOURS) {
+  const p = getProgram(fundingBody);
+  if (durationHoursPerDay < p.limits.minDurationHours) {
     return { perPerson: 0, total: 0, eligibleParticipants: 0, overnightsUsed: 0 };
   }
-  const perPerson = dayCount * SUBSIDY_RATES.DAY_CAMP;
+  const perPerson = dayCount * p.rates.dayCamp;
   return {
     perPerson,
     total: Math.round(perPerson * participantCount * 100) / 100,
@@ -31,13 +36,14 @@ export function calculateDayCampSubsidy(
   };
 }
 
-/** Zuschussberechnung für Übernachtungsfreizeiten */
 export function calculateOvernightSubsidy(
   participantCount: number,
-  overnightCount: number
+  overnightCount: number,
+  fundingBody?: string
 ): SubsidyCalculation {
-  const overnightsUsed = Math.min(overnightCount, SUBSIDY_RATES.MAX_OVERNIGHTS);
-  const perPerson = overnightsUsed * SUBSIDY_RATES.OVERNIGHT;
+  const p = getProgram(fundingBody);
+  const overnightsUsed = Math.min(overnightCount, p.limits.maxOvernights);
+  const perPerson = overnightsUsed * p.rates.overnight;
   return {
     perPerson,
     total: Math.round(perPerson * participantCount * 100) / 100,
@@ -46,14 +52,14 @@ export function calculateOvernightSubsidy(
   };
 }
 
-/** Betreuungsschlüssel-Check: 1 Betreuer pro 15 Teilnehmer */
+/** Betreuungsschlüssel-Check (Standard 1:15) */
 export function checkSupervisorRatio(
   participantCount: number,
-  supervisorCount: number
+  supervisorCount: number,
+  fundingBody?: string
 ): SupervisorRatioCheck {
-  const requiredSupervisors = Math.ceil(
-    participantCount / SUBSIDY_RATES.PARTICIPANTS_PER_SUPERVISOR
-  );
+  const ratio = getProgram(fundingBody).limits.participantsPerSupervisor;
+  const requiredSupervisors = Math.ceil(participantCount / ratio);
   const isCompliant = supervisorCount >= requiredSupervisors;
   return {
     participantCount,
@@ -64,12 +70,21 @@ export function checkSupervisorRatio(
   };
 }
 
-/** Altersprüfung für Förderfähigkeit (6–23 Jahre am ersten Veranstaltungstag) */
+/** Exaktes Alter in Jahren zu einem Stichtag */
+export function ageAt(dateOfBirth: Date, refDate: Date): number {
+  let age = refDate.getUTCFullYear() - dateOfBirth.getUTCFullYear();
+  const m = refDate.getUTCMonth() - dateOfBirth.getUTCMonth();
+  if (m < 0 || (m === 0 && refDate.getUTCDate() < dateOfBirth.getUTCDate())) age--;
+  return Math.max(0, age);
+}
+
+/** Altersprüfung für Förderfähigkeit am ersten Veranstaltungstag */
 export function isAgeEligible(
   dateOfBirth: Date,
-  eventStartDate: Date
+  eventStartDate: Date,
+  fundingBody?: string
 ): boolean {
-  const ageMs = eventStartDate.getTime() - dateOfBirth.getTime();
-  const ageYears = ageMs / (1000 * 60 * 60 * 24 * 365.25);
-  return ageYears >= SUBSIDY_RATES.MIN_AGE && ageYears < SUBSIDY_RATES.MAX_AGE;
+  const p = getProgram(fundingBody);
+  const age = ageAt(dateOfBirth, eventStartDate);
+  return age >= p.limits.minAge && age < p.limits.maxAge;
 }

@@ -6,10 +6,9 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/prisma";
 import { eventSchema } from "@/lib/validators/eventSchema";
-import {
-  SUBSIDY_RATES,
-  isAgeEligible,
-} from "@/lib/subsidy/calculator";
+import { isAgeEligible } from "@/lib/subsidy/calculator";
+import { getProgram } from "@/lib/subsidy/programs";
+import { eventDays, toIsoDate } from "@/lib/events/eventData";
 
 export interface EventActionState {
   success?: boolean;
@@ -134,11 +133,9 @@ async function recalculateEventTotals(eventId: string) {
         .filter((e) => e.participantType === "PARTICIPANT" && e.subsidyEligible)
         .map((e) => e.participantId)
     );
-    const nights = Math.min(
-      ev.overnightCount ?? 0,
-      SUBSIDY_RATES.MAX_OVERNIGHTS
-    );
-    total = eligibleIds.size * nights * SUBSIDY_RATES.OVERNIGHT;
+    const program = getProgram(ev.fundingBody);
+    const nights = Math.min(ev.overnightCount ?? 0, program.limits.maxOvernights);
+    total = eligibleIds.size * nights * program.rates.overnight;
   }
 
   await db.orm.public.Event.where({ id: eventId }).update({
@@ -148,75 +145,131 @@ async function recalculateEventTotals(eventId: string) {
   });
 }
 
-export async function addAttendanceEntry(input: {
+export interface AddAttendanceResult extends EventActionState {
+  added?: number;
+  skipped?: number;
+}
+
+/**
+ * Trägt eine oder mehrere Personen für einen Tag oder alle Tage der Maßnahme ein.
+ * Wird von Fast-Search, Drag & Drop und dem Excel/PDF/OCR-Import genutzt.
+ */
+export async function addAttendanceBulk(input: {
   eventId: string;
-  participantId: string;
+  participantIds: string[];
   participantType: "PARTICIPANT" | "SUPERVISOR";
+  /** einzelnes Datum oder "ALL" für alle Tage der Maßnahme */
   date: string;
-}): Promise<EventActionState> {
+}): Promise<AddAttendanceResult> {
   const session = await auth();
   if (!session?.user?.clubId || !session.user.id) {
     return { error: "Nicht authentifiziert." };
   }
+  if (input.participantIds.length === 0) return { error: "Keine Personen ausgewählt." };
+  if (input.participantIds.length > 500) return { error: "Maximal 500 Personen pro Vorgang." };
 
   const ev = await db.orm.public.Event
     .where({ id: input.eventId, clubId: session.user.clubId })
     .first();
   if (!ev) return { error: "Maßnahme nicht gefunden." };
-  if (ev.isLocked) return { error: "Maßnahme ist bereits gesperrt." };
+  if (ev.isLocked) return { error: "Maßnahme ist bereits eingereicht und gesperrt." };
 
-  const participant = await db.orm.public.Participant
-    .where({ id: input.participantId, clubId: session.user.clubId })
-    .first();
-  if (!participant) return { error: "Teilnehmer nicht gefunden." };
+  const startIso = toIsoDate(ev.startDate);
+  const endIso = toIsoDate(ev.endDate);
+  const allDays = eventDays(startIso, endIso);
+  const dates = input.date === "ALL" ? allDays : [input.date];
+  if (dates.some((d) => !allDays.includes(d))) {
+    return { error: "Datum liegt außerhalb des Maßnahmenzeitraums." };
+  }
+
+  const participants = await db.orm.public.Participant
+    .where((p) => p.clubId.eq(session.user.clubId))
+    .where((p) => p.id.in(input.participantIds))
+    .select("id", "dateOfBirth")
+    .all();
+  if (participants.length === 0) return { error: "Teilnehmer nicht gefunden." };
 
   const existing = await db.orm.public.DailyAttendance
-    .where({
-      eventId: input.eventId,
-      participantId: input.participantId,
-      date: input.date,
-    })
-    .first();
-  if (existing) {
-    return { error: "Person ist für dieses Datum bereits eingetragen." };
-  }
+    .where({ eventId: input.eventId })
+    .select("participantId", "date")
+    .all();
+  const existingKeys = new Set(existing.map((e) => `${e.participantId}|${toIsoDate(e.date)}`));
 
-  const dob = new Date(`${String(participant.dateOfBirth).split("T")[0]}T00:00:00Z`);
-  const start = new Date(`${String(ev.startDate).split("T")[0]}T00:00:00Z`);
-  const eligible =
-    input.participantType === "PARTICIPANT" && isAgeEligible(dob, start);
-
-  let subsidyRate = "0.00";
-  if (eligible) {
-    if (
-      ev.eventType === "DAY_CAMP" &&
-      (ev.durationHours ?? 0) >= SUBSIDY_RATES.MIN_DURATION_HOURS
-    ) {
-      subsidyRate = SUBSIDY_RATES.DAY_CAMP.toFixed(2);
-    } else if (ev.eventType === "OVERNIGHT_CAMP") {
-      subsidyRate = SUBSIDY_RATES.OVERNIGHT.toFixed(2);
-    }
-  }
+  const program = getProgram(ev.fundingBody);
+  const start = new Date(`${startIso}T00:00:00Z`);
+  let added = 0;
+  let skipped = 0;
 
   try {
-    await db.orm.public.DailyAttendance.create({
-      eventId: input.eventId,
-      participantId: input.participantId,
-      participantType: input.participantType,
-      date: input.date,
-      isPresent: false,
-      subsidyRate,
-      subsidyEligible: eligible,
-      recordedById: session.user.id,
-    });
+    await db.transaction(async (tx) => {
+      for (const participant of participants) {
+        const dob = new Date(`${toIsoDate(participant.dateOfBirth)}T00:00:00Z`);
+        const eligible =
+          input.participantType === "PARTICIPANT" &&
+          isAgeEligible(dob, start, ev.fundingBody);
 
-    await recalculateEventTotals(input.eventId);
-    revalidatePath(`/events/${input.eventId}`);
-    return { success: true };
+        let subsidyRate = "0.00";
+        if (eligible) {
+          if (
+            ev.eventType === "DAY_CAMP" &&
+            (ev.durationHours ?? 0) >= program.limits.minDurationHours
+          ) {
+            subsidyRate = program.rates.dayCamp.toFixed(2);
+          } else if (ev.eventType === "OVERNIGHT_CAMP") {
+            subsidyRate = program.rates.overnight.toFixed(2);
+          }
+        }
+
+        for (const date of dates) {
+          if (existingKeys.has(`${participant.id}|${date}`)) {
+            skipped++;
+            continue;
+          }
+          await tx.orm.public.DailyAttendance.create({
+            eventId: input.eventId,
+            participantId: participant.id,
+            participantType: input.participantType,
+            date,
+            isPresent: false,
+            subsidyRate,
+            subsidyEligible: eligible,
+            recordedById: session.user.id,
+          });
+          existingKeys.add(`${participant.id}|${date}`);
+          added++;
+        }
+      }
+    });
   } catch (err) {
-    console.error("[addAttendanceEntry] Fehler:", err);
-    return { error: "Eintrag konnte nicht hinzugefügt werden." };
+    console.error("[addAttendanceBulk] Fehler:", err);
+    return { error: "Einträge konnten nicht hinzugefügt werden." };
   }
+
+  await recalculateEventTotals(input.eventId);
+  revalidatePath(`/events/${input.eventId}`);
+  return {
+    success: true,
+    added,
+    skipped,
+    error:
+      added === 0 && skipped > 0
+        ? "Person(en) sind für dieses Datum bereits eingetragen."
+        : undefined,
+  };
+}
+
+export async function addAttendanceEntry(input: {
+  eventId: string;
+  participantId: string;
+  participantType: "PARTICIPANT" | "SUPERVISOR";
+  date: string;
+}): Promise<AddAttendanceResult> {
+  return addAttendanceBulk({
+    eventId: input.eventId,
+    participantIds: [input.participantId],
+    participantType: input.participantType,
+    date: input.date,
+  });
 }
 
 export async function removeAttendanceEntry(
