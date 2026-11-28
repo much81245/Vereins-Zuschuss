@@ -19,13 +19,27 @@ export const metadata: Metadata = {
     "Digitale Teilnehmerlisten, Touch-Unterschriften und Zuschussabrechnung für Sportvereine.",
 };
 
+const themeInitScript = `
+(function() {
+  try {
+    var t = localStorage.getItem("theme");
+    var dark = t === "dark" || (!t && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    if (dark) document.documentElement.classList.add("dark");
+  } catch (e) {}
+})();
+`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="de"
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-slate-50 text-slate-900">
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body className="min-h-full flex flex-col bg-bg text-fg font-sans text-sm">
         {children}
       </body>
     </html>

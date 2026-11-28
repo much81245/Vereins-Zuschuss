@@ -2,17 +2,18 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Euro, Split, FileSignature, Clock, Lock, Users } from "lucide-react";
+import { ArrowLeft, Split, FileSignature, Lock } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/prisma";
 import { ageAt } from "@/lib/subsidy/calculator";
 import { formatDateDe, loadEventBundle, toIsoDate } from "@/lib/events/eventData";
 import {
   AttendanceBoardClient,
-  type AttendanceRowItem,
+  type EventPersonRow,
   type PoolPerson,
 } from "@/components/events/AttendanceBoardClient";
 import { ComplianceChecklist } from "@/components/events/ComplianceChecklist";
+import { badgeClasses, buttonClasses, panelClasses } from "@/components/ui/primitives";
 
 const eur = (n: number) => n.toLocaleString("de-DE", { style: "currency", currency: "EUR" });
 
@@ -21,11 +22,11 @@ async function EventDetailContent({ eventId }: { eventId: string }) {
   const clubId = session!.user.clubId;
   const bundle = await loadEventBundle(eventId, clubId);
   if (!bundle) notFound();
-  const { event: ev, attendances, compliance, subsidy, days, people, program } = bundle;
+  const { event: ev, compliance, subsidy, days, people, program } = bundle;
 
   const poolRaw = await db.orm.public.Participant
     .where({ clubId })
-    .select("id", "firstName", "lastName", "dateOfBirth", "zip", "city")
+    .select("id", "firstName", "lastName", "dateOfBirth", "zip", "city", "email")
     .include("licenses", (l) => l.select("type", "isActive", "expiresAt"))
     .include("consent", (c) => c.select("status"))
     .orderBy([(p) => p.lastName.asc(), (p) => p.firstName.asc()])
@@ -41,6 +42,7 @@ async function EventDetailContent({ eventId }: { eventId: string }) {
       age,
       zip: p.zip,
       city: p.city,
+      hasEmail: Boolean(p.email),
       hasLicense: p.licenses.some(
         (l) => l.isActive && (!l.expiresAt || new Date(String(l.expiresAt)) >= now)
       ),
@@ -48,57 +50,61 @@ async function EventDetailContent({ eventId }: { eventId: string }) {
     };
   });
 
-  const rows: AttendanceRowItem[] = attendances
-    .filter((a) => a.participant !== null)
-    .map((a) => ({
-      id: a.id,
-      participantId: a.participantId,
-      firstName: a.participant!.firstName,
-      lastName: a.participant!.lastName,
-      participantType: a.participantType as "PARTICIPANT" | "SUPERVISOR",
-      date: toIsoDate(a.date),
-      isPresent: a.isPresent,
-      subsidyRate: Number(a.subsidyRate).toFixed(2),
-      subsidyEligible: a.subsidyEligible,
-      signatureHashPreview: a.signature ? a.signature.signatureHash.substring(0, 8).toUpperCase() : null,
-      signedAt: a.signature ? String(a.signature.signedAt) : null,
-    }));
+  const rows: EventPersonRow[] = people.map((p) => ({
+    attendanceId: p.firstAttendanceId,
+    participantId: p.participantId,
+    firstName: p.firstName,
+    lastName: p.lastName,
+    email: p.email,
+    participantType: p.role,
+    firstDate: p.firstDate,
+    daysCount: p.entries,
+    totalSubsidyRate:
+      ev.eventType === "OVERNIGHT_CAMP" &&
+      p.role === "PARTICIPANT" &&
+      p.age >= program.limits.minAge &&
+      p.age < program.limits.maxAge
+        ? Math.min(ev.overnightCount ?? 0, program.limits.maxOvernights) * program.rates.overnight
+        : p.totalSubsidyRate,
+    subsidyEligible:
+      p.role === "PARTICIPANT" && p.age >= program.limits.minAge && p.age < program.limits.maxAge,
+    signatureHashPreview: p.signatureHashPreview,
+    signedAt: p.signedAt,
+  }));
 
-  const todayIso = now.toISOString().split("T")[0]!;
-  const defaultDate = days.includes(todayIso) ? todayIso : days[0]!;
   const nParticipants = people.filter((p) => p.role === "PARTICIPANT").length;
   const nSupervisors = people.filter((p) => p.role === "SUPERVISOR").length;
 
   return (
-    <div className="space-y-6">
-      <div>
+    <div className="space-y-8">
+      <div className="space-y-3">
         <Link
           href="/events"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900 mb-3"
+          className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-fg transition-colors duration-150"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ArrowLeft className="size-4" strokeWidth={1.75} />
           Zurück zu den Maßnahmen
         </Link>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <div className="flex flex-wrap items-center gap-2 mb-1">
-              <span className="rounded-md bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-xs font-semibold text-blue-700">
-                {program.shortName}
-              </span>
-              <span className="text-xs text-slate-500">
+        <div className={`${panelClasses} p-6 flex flex-wrap items-start justify-between gap-4`}>
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={badgeClasses("accent")}>{program.shortName}</span>
+              <span className="text-xs text-muted">
                 {ev.eventType === "DAY_CAMP"
                   ? `Tagesmaßnahme (${ev.durationHours ?? 0} Std./Tag)`
                   : `Übernachtungsfreizeit (${ev.overnightCount ?? 0} Nächte)`}
+                {days.length > 1 ? ` · ${days.length} Tage zusammengefasst` : ""}
               </span>
               {ev.isLocked && (
-                <span className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-2 py-0.5 text-xs font-semibold text-white">
-                  <Lock className="h-3 w-3" /> Eingereicht {ev.submittedAt ? formatDateDe(ev.submittedAt) : ""}
+                <span className={badgeClasses("success")}>
+                  <Lock className="size-3" strokeWidth={1.75} />
+                  Eingereicht {ev.submittedAt ? formatDateDe(ev.submittedAt) : ""}
                 </span>
               )}
             </div>
-            <h1 className="text-2xl font-bold text-slate-900">{ev.title}</h1>
-            <p className="text-sm text-slate-500 mt-1">
+            <h1 className="text-xl font-semibold tracking-tight text-fg">{ev.title}</h1>
+            <p className="text-sm text-muted">
               {formatDateDe(ev.startDate)} – {formatDateDe(ev.endDate)}
               {ev.location ? ` · ${ev.location}` : ""}
               {ev.manager ? ` · Leitung: ${ev.manager.name}` : ""}
@@ -106,18 +112,12 @@ async function EventDetailContent({ eventId }: { eventId: string }) {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <Link
-              href={`/events/${ev.id}/split`}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            >
-              <Split className="h-4 w-4 text-blue-600" />
+            <Link href={`/events/${ev.id}/split`} className={buttonClasses("secondary")}>
+              <Split className="size-4" strokeWidth={1.75} />
               Stadt / Landkreis
             </Link>
-            <Link
-              href={`/events/${ev.id}/export`}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
-            >
-              <FileSignature className="h-4 w-4" />
+            <Link href={`/events/${ev.id}/export`} className={buttonClasses("primary")}>
+              <FileSignature className="size-4" strokeWidth={1.75} />
               {ev.isLocked ? "Antrag ansehen" : "Antrag erstellen & einreichen"}
             </Link>
           </div>
@@ -125,52 +125,47 @@ async function EventDetailContent({ eventId }: { eventId: string }) {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-5 shadow-sm">
-          <div className="flex items-center justify-between text-xs font-medium text-emerald-800">
-            <span>Zuschuss (unterschrieben & förderfähig)</span>
-            <Euro className="h-4 w-4 text-emerald-600" />
-          </div>
-          <p className="mt-2 text-2xl font-bold text-slate-900" data-testid="subsidy-secured">
+        <div className={`${panelClasses} p-4`}>
+          <p className="text-xs text-muted">Zuschuss (unterschrieben &amp; förderfähig)</p>
+          <p
+            className="mt-1 text-2xl font-semibold tabular-nums tracking-tight text-fg"
+            data-testid="subsidy-secured"
+          >
             {eur(subsidy.secured)}
           </p>
-          <p className="text-xs text-slate-600 mt-1">
-            Möglich bei vollständigen Unterschriften: {eur(subsidy.expected)}
+          <p className="mt-1 text-xs text-success tabular-nums">
+            Möglich bei vollständigen Unterschriften:{" "}
+            <span className="text-muted">{eur(subsidy.expected)}</span>
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Personen</span>
-            <Users className="h-4 w-4 text-blue-600" />
-          </div>
-          <p className="mt-2 text-2xl font-bold text-slate-900">
-            {nParticipants} <span className="text-sm font-medium text-slate-500">Teilnehmende</span>
+        <div className={`${panelClasses} p-4`}>
+          <p className="text-xs text-muted">Personen</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums tracking-tight text-fg">
+            {nParticipants}{" "}
+            <span className="text-sm font-normal text-muted">Teilnehmende</span>
           </p>
-          <p className="text-xs text-slate-500 mt-1">
+          <p className="mt-1 text-xs text-muted tabular-nums">
             {nSupervisors} Betreuende · Schlüssel 1:{program.limits.participantsPerSupervisor}
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Einreichungsfrist</span>
-            <Clock className="h-4 w-4 text-blue-600" />
-          </div>
-          <p className="mt-2 text-lg font-bold text-slate-900">
+        <div className={`${panelClasses} p-4`}>
+          <p className="text-xs text-muted">Einreichungsfrist</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums tracking-tight text-fg">
             {ev.submissionDeadline ? formatDateDe(ev.submissionDeadline) : "—"}
           </p>
-          <p className="text-xs text-slate-500 mt-1">
+          <p className="mt-1 text-xs text-muted">
             {program.limits.submissionWeeks} Wochen nach Maßnahmenende
           </p>
         </div>
       </div>
 
-      <ComplianceChecklist result={compliance} compact layout="grid" />
+      <ComplianceChecklist result={compliance} compact />
 
       <AttendanceBoardClient
         eventId={ev.id}
         days={days}
-        defaultDate={defaultDate}
         isLocked={ev.isLocked}
         rows={rows}
         pool={pool}
@@ -181,7 +176,7 @@ async function EventDetailContent({ eventId }: { eventId: string }) {
 
 export default function EventDetailPage({ params }: { params: Promise<{ eventId: string }> }) {
   return (
-    <Suspense fallback={<div className="h-72 rounded-2xl bg-slate-200 animate-pulse" />}>
+    <Suspense fallback={<div className="h-72 rounded-lg bg-subtle animate-pulse" />}>
       <EventDetailContentFromParams params={params} />
     </Suspense>
   );

@@ -23,7 +23,9 @@ export async function GET(
 
   const pdfBytes = await buildEventPdf(bundle, session.user.clubId);
 
-  await db.orm.public.Event.where({ id: eventId }).update({ pdfExportedAt: new Date() });
+  if (!bundle.event.isLocked) {
+    await db.orm.public.Event.where({ id: eventId }).update({ pdfExportedAt: new Date() });
+  }
   await writeAudit({
     clubId: session.user.clubId,
     userId: session.user.id,

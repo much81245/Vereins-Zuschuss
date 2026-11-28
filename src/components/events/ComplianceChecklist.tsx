@@ -1,6 +1,19 @@
 // src/components/events/ComplianceChecklist.tsx
-import { CheckCircle2, AlertTriangle, XCircle, ClipboardCheck } from "lucide-react";
+"use client";
+
+import { useState } from "react";
+import {
+  CheckCircle2,
+  AlertTriangle,
+  XCircle,
+  ClipboardCheck,
+  ChevronDown,
+  ChevronUp,
+} from "lucide-react";
 import type { ComplianceResult } from "@/lib/subsidy/compliance";
+import { badgeClasses, buttonClasses, cn, panelClasses } from "@/components/ui/primitives";
+
+const STATUS_ORDER = { ok: 0, warn: 1, error: 2 } as const;
 
 export function ComplianceChecklist({
   result,
@@ -11,46 +24,98 @@ export function ComplianceChecklist({
   compact?: boolean;
   layout?: "list" | "grid";
 }) {
+  const [expanded, setExpanded] = useState(!compact);
+  const sortedChecks = [...result.checks].sort(
+    (a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]
+  );
+  const openLabels = sortedChecks
+    .filter((c) => c.status === "error")
+    .map((c) => c.label);
+
+  const badgeText = result.readyToSubmit
+    ? result.warnings > 0
+      ? `Einreichbar · ${result.warnings} Hinweis(e)`
+      : "Bereit zur Einreichung"
+    : `${result.errors} Punkt(e) offen`;
+
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-      <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold text-slate-900 flex items-center gap-2">
-          <ClipboardCheck className="h-5 w-5 text-blue-600" />
-          Antrags-Check · {result.program.shortName}
-        </h2>
-        <span
-          className={`rounded-full px-3 py-1 text-xs font-bold ${
-            result.readyToSubmit
-              ? "bg-green-100 text-green-800"
-              : "bg-red-100 text-red-800"
-          }`}
-        >
-          {result.readyToSubmit
-            ? result.warnings > 0
-              ? `Einreichbar · ${result.warnings} Hinweis(e)`
-              : "Bereit zur Einreichung"
-            : `${result.errors} Punkt(e) offen`}
-        </span>
-      </div>
-      <ul className={layout === "grid" ? "grid sm:grid-cols-2 lg:grid-cols-3 divide-slate-100" : "divide-y divide-slate-100"}>
-        {result.checks.map((c) => (
-          <li key={c.id} className={`px-5 py-3 flex items-start gap-3 ${layout === "grid" ? "border-b border-slate-100" : ""}`}>
-            {c.status === "ok" ? (
-              <CheckCircle2 className="h-5 w-5 text-green-600 shrink-0 mt-0.5" />
-            ) : c.status === "warn" ? (
-              <AlertTriangle className="h-5 w-5 text-amber-500 shrink-0 mt-0.5" />
+    <div className={`${panelClasses} overflow-hidden`}>
+      <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <h2 className="text-sm font-semibold text-fg flex items-center gap-2">
+            <ClipboardCheck className="size-4 text-muted shrink-0" strokeWidth={1.75} />
+            <span>Antrags-Check · {result.program.shortName}</span>
+          </h2>
+          <span className={badgeClasses(result.readyToSubmit ? "success" : "danger")}>
+            {badgeText}
+          </span>
+          {compact && !expanded && openLabels.length > 0 && (
+            <span className="text-xs text-muted truncate">
+              Offen: {openLabels.slice(0, 3).join(", ")}
+              {openLabels.length > 3 ? ` (+${openLabels.length - 3})` : ""}
+            </span>
+          )}
+        </div>
+
+        {compact && (
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            className={buttonClasses("ghost", "text-xs")}
+          >
+            {expanded ? "Ausblenden" : "Details anzeigen"}
+            {expanded ? (
+              <ChevronUp className="size-4" strokeWidth={1.75} />
             ) : (
-              <XCircle className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
+              <ChevronDown className="size-4" strokeWidth={1.75} />
             )}
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-slate-900">{c.label}</p>
-              {!compact || c.status !== "ok" ? (
-                <p className="text-xs text-slate-500 mt-0.5">{c.detail}</p>
-              ) : null}
-            </div>
-          </li>
-        ))}
-      </ul>
+          </button>
+        )}
+      </div>
+
+      {expanded && (
+        <ul
+          className={cn(
+            "border-t border-border",
+            layout === "grid"
+              ? "grid sm:grid-cols-2 lg:grid-cols-3"
+              : "divide-y divide-border"
+          )}
+        >
+          {sortedChecks.map((c) => (
+            <li
+              key={c.id}
+              className={cn(
+                "px-4 py-3 flex items-start gap-3",
+                layout === "grid" && "border-b border-border"
+              )}
+            >
+              {c.status === "ok" ? (
+                <CheckCircle2
+                  className="size-4 text-success shrink-0 mt-0.5"
+                  strokeWidth={1.75}
+                />
+              ) : c.status === "warn" ? (
+                <AlertTriangle
+                  className="size-4 text-warning shrink-0 mt-0.5"
+                  strokeWidth={1.75}
+                />
+              ) : (
+                <XCircle
+                  className="size-4 text-danger shrink-0 mt-0.5"
+                  strokeWidth={1.75}
+                />
+              )}
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-fg">{c.label}</p>
+                {!compact || c.status !== "ok" ? (
+                  <p className="text-xs text-muted mt-0.5">{c.detail}</p>
+                ) : null}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

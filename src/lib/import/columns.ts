@@ -30,7 +30,7 @@ export const FIELD_LABELS: Record<ImportField, string> = {
   zipCity: "PLZ + Ort",
   phone: "Telefon",
   email: "E-Mail",
-  role: "Rolle (TN/Betreuer)",
+  role: "Rolle (Teilnehmer/Betreuer)",
   juleica: "JULEICA-Nummer",
   guardianName: "Erziehungsberechtigte/r",
   consent: "Einwilligung (ja/nein)",

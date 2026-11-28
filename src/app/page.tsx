@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { ShieldCheck, FileCheck2, Users, Clock, ArrowRight } from "lucide-react";
 import { auth } from "@/lib/auth";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
+import { badgeClasses, buttonClasses, panelClasses } from "@/components/ui/primitives";
 
 async function AuthRedirect() {
   await connection();
@@ -17,84 +19,73 @@ async function AuthRedirect() {
 
 export default function HomePage() {
   return (
-    <div className="min-h-screen flex flex-col bg-gradient-to-b from-slate-50 to-white">
+    <div className="min-h-screen flex flex-col bg-bg text-fg">
       <Suspense fallback={null}>
         <AuthRedirect />
       </Suspense>
 
-      <header className="border-b border-slate-200 bg-white/80 backdrop-blur">
-        <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-2 font-bold text-slate-900">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-white text-sm">
+      <header className="h-14 border-b border-border bg-bg">
+        <div className="max-w-screen-2xl mx-auto px-6 lg:px-8 h-full flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2 font-semibold text-sm text-fg">
+            <span className="inline-flex size-6 items-center justify-center rounded-md bg-accent text-accent-fg text-xs font-semibold">
               Z
             </span>
             <span>Zuschuss-App</span>
           </div>
-          <div className="flex items-center gap-3">
-            <Link
-              href="/login"
-              className="text-sm font-medium text-slate-700 hover:text-slate-900 px-3 py-2"
-            >
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <Link href="/login" className={buttonClasses("ghost")}>
               Anmelden
             </Link>
-            <Link
-              href="/register"
-              className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition-colors"
-            >
+            <Link href="/register" className={buttonClasses("secondary")}>
               Verein starten
             </Link>
           </div>
         </div>
       </header>
 
-      <main className="flex-1 max-w-5xl mx-auto px-4 py-16 w-full">
-        <div className="max-w-2xl">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 border border-blue-200 px-3 py-1 text-xs font-semibold text-blue-700 mb-4">
+      <main className="flex-1 max-w-screen-2xl mx-auto px-6 lg:px-8 py-12 w-full space-y-12">
+        <div className="max-w-2xl space-y-4">
+          <span className={badgeClasses("accent")}>
             MSJ · BSJ · KJR München-Land
           </span>
-          <h1 className="text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl">
-            Zuschuss-Teilnehmerlisten digital & rechtssicher verwalten.
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-fg">
+            Zuschuss-Teilnehmerlisten digital und rechtssicher verwalten.
           </h1>
-          <p className="mt-4 text-lg text-slate-600">
-            Touch-Unterschriften vor Ort, automatische Tagessatz- & Übernachtungsberechnung,
+          <p className="text-sm text-muted leading-relaxed">
+            Touch-Unterschriften vor Ort, automatische Tagessatz- und Übernachtungsberechnung,
             Stadt-/Landkreis-Splitter und PDF/A-Export inklusive Audit-Protokoll.
           </p>
 
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link
-              href="/register"
-              className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3.5 text-sm font-semibold text-white hover:bg-blue-700 transition-colors"
-            >
-              Verein kostenlos registrieren
-              <ArrowRight className="h-4 w-4" />
+          <div className="pt-2 flex flex-wrap gap-2">
+            <Link href="/register" className={buttonClasses("primary")}>
+              Verein registrieren
+              <ArrowRight className="size-4" strokeWidth={1.75} />
             </Link>
-            <Link
-              href="/login"
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
-            >
+            <Link href="/login" className={buttonClasses("secondary")}>
               Mit bestehendem Konto anmelden
             </Link>
           </div>
         </div>
 
-        <div className="mt-16 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <FeatureCard
-            icon={<ShieldCheck className="h-5 w-5 text-blue-600" />}
+            icon={<ShieldCheck className="size-4 text-muted" strokeWidth={1.75} />}
             title="SHA-256 Signatur"
-            text="Keine speicherbaren PNGs — fälschungssichere Hash-Verkettung mit Server-Zeitstempel."
+            text="Fälschungssichere Hash-Verkettung mit Server-Zeitstempel und verschlüsselter Ablage."
           />
           <FeatureCard
-            icon={<Users className="h-5 w-5 text-blue-600" />}
+            icon={<Users className="size-4 text-muted" strokeWidth={1.75} />}
             title="Stammdaten & 1:15"
-            text="Fast-Search Autofill, U16-Einwilligung und automatischer Betreuungsschlüssel-Check."
+            text="Schnellsuche, U16-Einwilligung und automatischer Betreuungsschlüssel-Check."
           />
           <FeatureCard
-            icon={<FileCheck2 className="h-5 w-5 text-blue-600" />}
+            icon={<FileCheck2 className="size-4 text-muted" strokeWidth={1.75} />}
             title="Stadt / Landkreis"
-            text="Automatische PLZ-Erkennung trennt MSJ (München) und KJR (Landkreis) per Klick."
+            text="Automatische PLZ-Erkennung trennt MSJ (München) und KJR (Landkreis)."
           />
           <FeatureCard
-            icon={<Clock className="h-5 w-5 text-blue-600" />}
+            icon={<Clock className="size-4 text-muted" strokeWidth={1.75} />}
             title="6-Wochen-Radar"
             text="Automatische Fristenkontrolle nach Maßnahmenende inklusive Zuschuss-Summe."
           />
@@ -114,12 +105,12 @@ function FeatureCard({
   text: string;
 }) {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50">
+    <div className={`${panelClasses} p-4 space-y-2`}>
+      <div className="flex items-center gap-2">
         {icon}
+        <h2 className="text-sm font-semibold text-fg">{title}</h2>
       </div>
-      <h2 className="font-semibold text-slate-900">{title}</h2>
-      <p className="mt-1 text-sm text-slate-600">{text}</p>
+      <p className="text-sm text-muted">{text}</p>
     </div>
   );
 }

@@ -1,9 +1,12 @@
 // src/app/(dashboard)/events/page.tsx
 import { Suspense } from "react";
 import Link from "next/link";
-import { Plus, CalendarDays, Clock, Euro, ArrowRight } from "lucide-react";
+import { Plus, Clock, Lock } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/prisma";
+import { badgeClasses, buttonClasses, panelClasses } from "@/components/ui/primitives";
+
+const eur = (n: number) => n.toLocaleString("de-DE", { style: "currency", currency: "EUR" });
 
 function formatDateDe(val: unknown): string {
   const s = val instanceof Date ? val.toISOString() : String(val);
@@ -22,25 +25,25 @@ function getDaysRemaining(deadline: unknown): number | null {
 
 async function EventsListContent() {
   const session = await auth();
-  const events = await db.orm.public.Event
-    .where({ clubId: session!.user.clubId })
+  const isTrainer = session!.user.role === "TRAINER";
+  const eventsQuery = isTrainer
+    ? db.orm.public.Event.where({ clubId: session!.user.clubId, managerId: session!.user.id })
+    : db.orm.public.Event.where({ clubId: session!.user.clubId });
+  const events = await eventsQuery
     .orderBy((e) => e.startDate.desc())
     .all();
 
   if (events.length === 0) {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-sm">
-        <CalendarDays className="h-10 w-10 text-slate-300 mx-auto mb-3" />
-        <p className="font-semibold text-slate-800">Noch keine Maßnahmen</p>
-        <p className="text-sm text-slate-500 mt-1">
-          Lege deine erste Tagesmaßnahme oder Freizeit an, um Unterschriften
-          und Zuschüsse zu erfassen.
-        </p>
-        <Link
-          href="/events/new"
-          className="mt-4 inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
-        >
-          <Plus className="h-4 w-4" />
+      <div className={`${panelClasses} p-6 flex flex-wrap items-center justify-between gap-4`}>
+        <div>
+          <p className="text-sm font-semibold text-fg">Noch keine Maßnahmen</p>
+          <p className="text-sm text-muted mt-1">
+            Lege deine erste Tagesmaßnahme oder Freizeit an, um Unterschriften und Zuschüsse zu erfassen.
+          </p>
+        </div>
+        <Link href="/events/new" className={buttonClasses("secondary")}>
+          <Plus className="size-4" strokeWidth={1.75} />
           Neue Maßnahme
         </Link>
       </div>
@@ -48,92 +51,90 @@ async function EventsListContent() {
   }
 
   return (
-    <div className="grid gap-4">
-      {events.map((ev) => {
-        const daysLeft = getDaysRemaining(ev.submissionDeadline);
-        return (
-          <Link
-            key={ev.id}
-            href={`/events/${ev.id}`}
-            className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm hover:border-blue-300 transition-colors flex flex-wrap items-center justify-between gap-4"
-          >
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-md bg-blue-50 border border-blue-200 px-2 py-0.5 text-xs font-semibold text-blue-700">
-                  {ev.fundingBody}
-                </span>
-                <span className="text-xs text-slate-500">
-                  {ev.eventType === "DAY_CAMP"
-                    ? "Tagesmaßnahme"
-                    : "Übernachtungsfreizeit"}
-                </span>
-              </div>
-              <h2 className="text-lg font-semibold text-slate-900 mt-1">
-                {ev.title}
-              </h2>
-              <p className="text-sm text-slate-500 mt-0.5">
-                {formatDateDe(ev.startDate)} – {formatDateDe(ev.endDate)}
-                {ev.location ? ` · ${ev.location}` : ""}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-4">
-              {daysLeft !== null && !ev.submittedAt && (
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold ${
-                    daysLeft <= 14
-                      ? "bg-red-50 text-red-700 border border-red-200"
-                      : "bg-amber-50 text-amber-700 border border-amber-200"
-                  }`}
+    <div className={`${panelClasses} overflow-hidden`}>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-border h-9 text-xs font-medium text-muted text-left">
+              <th className="px-4 font-medium">Maßnahme</th>
+              <th className="px-4 font-medium">Träger &amp; Art</th>
+              <th className="px-4 font-medium">Zeitraum</th>
+              <th className="px-4 font-medium">Frist / Status</th>
+              <th className="px-4 font-medium text-right">Zuschuss (vorl.)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {events.map((ev) => {
+              const daysLeft = getDaysRemaining(ev.submissionDeadline);
+              return (
+                <tr
+                  key={ev.id}
+                  className="h-10 border-b border-border last:border-b-0 hover:bg-subtle transition-colors duration-150"
                 >
-                  <Clock className="h-3.5 w-3.5" />
-                  {daysLeft >= 0
-                    ? `Frist: ${daysLeft} Tage`
-                    : "Frist abgelaufen"}
-                </span>
-              )}
-
-              <div className="text-right">
-                <p className="text-xs text-slate-500">Zuschuss (vorl.)</p>
-                <p className="font-bold text-slate-900 inline-flex items-center gap-1">
-                  <Euro className="h-4 w-4 text-emerald-600" />
-                  {Number(ev.calculatedTotal ?? 0).toFixed(2)} €
-                </p>
-              </div>
-
-              <ArrowRight className="h-5 w-5 text-slate-400" />
-            </div>
-          </Link>
-        );
-      })}
+                  <td className="px-4 py-2">
+                    <Link
+                      href={`/events/${ev.id}`}
+                      className="font-medium text-fg hover:text-accent transition-colors duration-150"
+                    >
+                      {ev.title}
+                    </Link>
+                    {ev.location && (
+                      <p className="text-xs text-muted">{ev.location}</p>
+                    )}
+                  </td>
+                  <td className="px-4 py-2 whitespace-nowrap">
+                    <div className="flex items-center gap-2">
+                      <span className={badgeClasses("accent")}>{ev.fundingBody}</span>
+                      <span className="text-xs text-muted">
+                        {ev.eventType === "DAY_CAMP" ? "Tagesmaßnahme" : "Übernachtungsfreizeit"}
+                      </span>
+                    </div>
+                  </td>
+                  <td className="px-4 py-2 text-muted tabular-nums whitespace-nowrap">
+                    {formatDateDe(ev.startDate)} – {formatDateDe(ev.endDate)}
+                  </td>
+                  <td className="px-4 py-2 whitespace-nowrap">
+                    {ev.submittedAt ? (
+                      <span className={badgeClasses("success")}>
+                        <Lock className="size-3" strokeWidth={1.75} />
+                        eingereicht
+                      </span>
+                    ) : daysLeft !== null ? (
+                      <span
+                        className={badgeClasses(daysLeft <= 14 ? "danger" : "warning")}
+                      >
+                        <Clock className="size-3" strokeWidth={1.75} />
+                        {daysLeft >= 0 ? `Frist: ${daysLeft} Tage` : "Frist abgelaufen"}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-faint">—</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-2 text-right font-medium tabular-nums text-fg whitespace-nowrap">
+                    {eur(Number(ev.calculatedTotal ?? 0))}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
 
 export default function EventsPage() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Maßnahmen</h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Tagesmaßnahmen, Freizeiten und 6-Wochen-Fristen-Radar.
-          </p>
-        </div>
-        <Link
-          href="/events/new"
-          className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 transition-colors"
-        >
-          <Plus className="h-4 w-4" />
+        <h1 className="text-xl font-semibold tracking-tight text-fg">Maßnahmen</h1>
+        <Link href="/events/new" className={buttonClasses("primary")}>
+          <Plus className="size-4" strokeWidth={1.75} />
           Neue Maßnahme
         </Link>
       </div>
 
-      <Suspense
-        fallback={
-          <div className="h-48 rounded-2xl bg-slate-200 animate-pulse" />
-        }
-      >
+      <Suspense fallback={<div className="h-48 rounded-lg bg-subtle animate-pulse" />}>
         <EventsListContent />
       </Suspense>
     </div>

@@ -15,16 +15,13 @@ async function AuthenticatedShell({
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 pb-20 md:pb-8">
-      <DashboardNav
-        userName={session.user.name ?? "Benutzer"}
-        clubName={session.user.clubName}
-        role={session.user.role}
-      />
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-6 sm:py-8">
-        {children}
-      </main>
-    </div>
+    <DashboardNav
+      userName={session.user.name ?? "Benutzer"}
+      clubName={session.user.clubName}
+      role={session.user.role}
+    >
+      {children}
+    </DashboardNav>
   );
 }
 
@@ -36,8 +33,11 @@ export default function DashboardLayout({
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen flex items-center justify-center bg-slate-50 text-sm text-slate-500">
-          Wird geladen…
+        <div className="min-h-screen flex items-center justify-center bg-bg px-6">
+          <div className="w-full max-w-screen-2xl space-y-4">
+            <div className="h-8 w-48 rounded-md bg-subtle animate-pulse" />
+            <div className="h-32 w-full rounded-lg bg-subtle animate-pulse" />
+          </div>
         </div>
       }
     >

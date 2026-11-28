@@ -11,7 +11,6 @@ import {
   Download,
   CheckCircle2,
   AlertTriangle,
-  Loader2,
   X,
 } from "lucide-react";
 import {
@@ -23,6 +22,12 @@ import {
 } from "@/lib/import/columns";
 import { importParticipants, type ImportResult } from "@/actions/participant.actions";
 import type { ParsedTable } from "@/lib/import/parseFile";
+import {
+  badgeClasses,
+  buttonClasses,
+  cn,
+  selectClasses,
+} from "@/components/ui/primitives";
 
 const FIELD_OPTIONS = Object.keys(FIELD_LABELS) as ImportField[];
 
@@ -56,7 +61,7 @@ export function ImportWizard({
   const [defaultRole, setDefaultRole] = useState<"PARTICIPANT" | "SUPERVISOR">("PARTICIPANT");
   const [persons, setPersons] = useState<ImportedPerson[]>([]);
   const [selected, setSelected] = useState<boolean[]>([]);
-  const [date, setDate] = useState<string>(eventDays && eventDays.length > 1 ? "ALL" : eventDays?.[0] ?? "");
+  const [date] = useState<string>(eventDays && eventDays.length > 0 ? "ALL" : "");
   const [result, setResult] = useState<ImportResult | null>(null);
 
   function remap(t: ParsedTable, m: ImportField[], role: "PARTICIPANT" | "SUPERVISOR") {
@@ -134,21 +139,21 @@ export function ImportWizard({
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {/* Ergebnis */}
       {result && (
-        <div className="rounded-2xl border border-green-200 bg-green-50 p-4 text-sm text-green-900 flex items-start gap-3">
-          <CheckCircle2 className="h-5 w-5 text-green-600 shrink-0 mt-0.5" />
+        <div className="rounded-lg border border-success/30 bg-success/10 p-4 text-sm text-fg flex items-start gap-3">
+          <CheckCircle2 className="size-4 text-success shrink-0 mt-0.5" strokeWidth={1.75} />
           <div className="flex-1">
             <p className="font-semibold">Import abgeschlossen</p>
-            <p>
+            <p className="text-xs text-muted mt-0.5 tabular-nums">
               {result.created} neu angelegt · {result.matched} bereits vorhanden (zusammengeführt)
               {eventId ? ` · ${result.attendanceAdded} Einträge in der Maßnahme` : ""}
               {result.rejected.length > 0 ? ` · ${result.rejected.length} abgelehnt` : ""}
             </p>
           </div>
           {onClose && (
-            <button type="button" onClick={onClose} className="text-green-800 font-semibold cursor-pointer">
+            <button type="button" onClick={onClose} className={buttonClasses("ghost", "text-xs")}>
               Schließen
             </button>
           )}
@@ -167,10 +172,19 @@ export function ImportWizard({
           onClick={() => inputRef.current?.click()}
           role="button"
           tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              inputRef.current?.click();
+            }
+          }}
           data-testid="import-dropzone"
-          className={`rounded-2xl border-2 border-dashed p-8 text-center cursor-pointer transition-colors ${
-            dragOver ? "border-blue-600 bg-blue-50" : "border-slate-300 bg-white hover:bg-slate-50"
-          }`}
+          className={cn(
+            "rounded-lg border border-dashed p-8 text-center cursor-pointer transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30",
+            dragOver
+              ? "border-accent bg-accent-soft"
+              : "border-border-strong bg-surface hover:bg-subtle"
+          )}
         >
           <input
             ref={inputRef}
@@ -185,33 +199,36 @@ export function ImportWizard({
             }}
           />
           {busy ? (
-            <div className="flex flex-col items-center gap-3 text-slate-700">
-              <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
-              <p className="text-sm font-medium">{progress?.msg ?? "Wird verarbeitet…"}</p>
+            <div className="flex flex-col items-center gap-3">
+              <div className="h-4 w-48 rounded-md bg-subtle animate-pulse" />
+              <p className="text-sm font-medium text-fg">{progress?.msg ?? "Wird verarbeitet…"}</p>
               {progress?.ratio !== undefined && (
-                <div className="w-64 h-2 rounded-full bg-slate-200 overflow-hidden">
-                  <div className="h-full bg-blue-600" style={{ width: `${Math.round(progress.ratio * 100)}%` }} />
+                <div className="w-64 h-2 rounded-sm bg-subtle overflow-hidden">
+                  <div
+                    className="h-full bg-accent transition-[width] duration-150"
+                    style={{ width: `${Math.round(progress.ratio * 100)}%` }}
+                  />
                 </div>
               )}
             </div>
           ) : (
             <>
-              <UploadCloud className="h-10 w-10 text-blue-600 mx-auto" />
-              <p className="mt-3 font-semibold text-slate-900">
+              <UploadCloud className="size-6 text-muted mx-auto" strokeWidth={1.75} />
+              <p className="mt-3 text-sm font-semibold text-fg">
                 Teilnehmerliste hierher ziehen oder klicken
               </p>
-              <p className="text-sm text-slate-500 mt-1">
+              <p className="text-xs text-muted mt-1">
                 Die Datei wird nur in deinem Browser ausgelesen – erst die geprüften Daten werden gespeichert.
               </p>
-              <div className="mt-4 flex flex-wrap justify-center gap-2 text-xs">
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-emerald-800">
-                  <FileSpreadsheet className="h-3.5 w-3.5" /> Excel (.xlsx) & CSV
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                <span className={badgeClasses("neutral")}>
+                  <FileSpreadsheet className="size-3.5" strokeWidth={1.75} /> Excel (.xlsx) &amp; CSV
                 </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-red-50 border border-red-200 px-3 py-1 text-red-800">
-                  <FileText className="h-3.5 w-3.5" /> PDF
+                <span className={badgeClasses("neutral")}>
+                  <FileText className="size-3.5" strokeWidth={1.75} /> PDF
                 </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-purple-50 border border-purple-200 px-3 py-1 text-purple-800">
-                  <ImageIcon className="h-3.5 w-3.5" /> Foto / Scan (OCR)
+                <span className={badgeClasses("neutral")}>
+                  <ImageIcon className="size-3.5" strokeWidth={1.75} /> Foto / Scan (OCR)
                 </span>
               </div>
             </>
@@ -220,29 +237,32 @@ export function ImportWizard({
       )}
 
       {!table && (
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-muted">
           Tipp:{" "}
-          <a href="/api/import/template" className="font-semibold text-blue-600 hover:underline inline-flex items-center gap-1">
-            <Download className="h-3 w-3" /> Excel-Vorlage herunterladen
+          <a
+            href="/api/import/template"
+            className="font-medium text-accent hover:underline inline-flex items-center gap-1"
+          >
+            <Download className="size-3" strokeWidth={1.75} /> Excel-Vorlage herunterladen
           </a>{" "}
           · Beispieldateien:{" "}
-          <a href="/demo/teilnehmerliste-beispiel.xlsx" className="text-blue-600 hover:underline">
+          <a href="/demo/teilnehmerliste-beispiel.xlsx" className="text-accent hover:underline">
             Excel
           </a>
           ,{" "}
-          <a href="/demo/teilnehmerliste-beispiel.csv" className="text-blue-600 hover:underline">
+          <a href="/demo/teilnehmerliste-beispiel.csv" className="text-accent hover:underline">
             CSV
           </a>
           ,{" "}
-          <a href="/demo/teilnehmerliste-beispiel.pdf" className="text-blue-600 hover:underline">
+          <a href="/demo/teilnehmerliste-beispiel.pdf" className="text-accent hover:underline">
             PDF
           </a>
         </p>
       )}
 
       {error && (
-        <p className="text-sm text-red-700 bg-red-50 px-3 py-2 rounded-xl border border-red-200 flex items-center gap-2">
-          <AlertTriangle className="h-4 w-4 shrink-0" />
+        <p className="text-sm text-danger bg-danger/10 px-3 py-2 rounded-md border border-danger/25 flex items-center gap-2">
+          <AlertTriangle className="size-4 shrink-0" strokeWidth={1.75} />
           {error}
         </p>
       )}
@@ -252,13 +272,11 @@ export function ImportWizard({
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="font-semibold text-slate-900">
-                {table.fileName}{" "}
-                <span className="ml-1 rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 uppercase">
-                  {table.source}
-                </span>
+              <p className="text-sm font-semibold text-fg flex items-center gap-2">
+                <span>{table.fileName}</span>
+                <span className={badgeClasses("neutral", "uppercase")}>{table.source}</span>
               </p>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-muted tabular-nums mt-0.5">
                 {persons.length} Personen erkannt · {selectedCount} ausgewählt ·{" "}
                 {validation.filter((v) => v.length > 0).length} mit fehlenden Angaben
               </p>
@@ -266,30 +284,37 @@ export function ImportWizard({
             <button
               type="button"
               onClick={() => setTable(null)}
-              className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900 cursor-pointer"
+              className={buttonClasses("ghost")}
             >
-              <X className="h-4 w-4" /> Andere Datei
+              <X className="size-4" strokeWidth={1.75} /> Andere Datei
             </button>
           </div>
 
           {table.note && (
-            <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">{table.note}</p>
+            <p className="text-xs text-warning bg-warning/10 border border-warning/25 rounded-md px-3 py-2">
+              {table.note}
+            </p>
           )}
 
           {/* Spaltenzuordnung */}
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-            <p className="text-xs font-semibold text-slate-600 mb-2">Spaltenzuordnung (automatisch erkannt)</p>
+          <div className="rounded-md border border-border bg-subtle p-3">
+            <p className="text-xs font-medium text-muted mb-2">
+              Spaltenzuordnung (automatisch erkannt)
+            </p>
             <div className="flex flex-wrap gap-2">
               {table.headers.map((h, i) => (
-                <label key={i} className="text-xs bg-white border border-slate-200 rounded-lg px-2 py-1.5 flex items-center gap-1.5">
-                  <span className="text-slate-500 max-w-32 truncate" title={h}>
+                <label
+                  key={i}
+                  className="h-8 text-xs bg-surface border border-border rounded-md px-2 flex items-center gap-1.5"
+                >
+                  <span className="text-muted max-w-32 truncate" title={h}>
                     {h || `Spalte ${i + 1}`}
                   </span>
-                  <span className="text-slate-300">→</span>
+                  <span className="text-faint">→</span>
                   <select
                     value={mapping[i] ?? "ignore"}
                     onChange={(e) => updateMapping(i, e.target.value as ImportField)}
-                    className="bg-transparent text-slate-900 font-medium focus:outline-none"
+                    className="bg-transparent text-fg font-medium focus:outline-none"
                   >
                     {FIELD_OPTIONS.map((f) => (
                       <option key={f} value={f}>
@@ -302,34 +327,42 @@ export function ImportWizard({
             </div>
           </div>
 
-          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white max-h-[420px]">
+          <div className="overflow-x-auto rounded-lg border border-border bg-surface max-h-[420px]">
             <table className="min-w-full text-xs">
-              <thead className="bg-slate-50 sticky top-0 z-10">
-                <tr>
-                  <th className="px-2 py-2">
+              <thead className="bg-surface sticky top-0 z-10">
+                <tr className="h-9 border-b border-border text-muted text-left">
+                  <th className="px-2 font-medium">
                     <input
                       type="checkbox"
+                      className="accent-accent"
                       checked={selectedCount === persons.length && persons.length > 0}
                       onChange={(e) => setSelected(persons.map(() => e.target.checked))}
                     />
                   </th>
                   {EDIT_COLUMNS.map((c) => (
-                    <th key={c.key} className="px-2 py-2 text-left font-semibold text-slate-600">
+                    <th key={c.key} className="px-2 font-medium">
                       {c.label}
                     </th>
                   ))}
-                  <th className="px-2 py-2 text-left font-semibold text-slate-600">Rolle</th>
-                  <th className="px-2 py-2 text-left font-semibold text-slate-600">Status</th>
+                  <th className="px-2 font-medium">Rolle</th>
+                  <th className="px-2 font-medium">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody>
                 {persons.map((p, i) => {
                   const errs = validation[i]!;
                   return (
-                    <tr key={i} className={errs.length > 0 ? "bg-amber-50/60" : ""}>
-                      <td className="px-2 py-1 text-center">
+                    <tr
+                      key={i}
+                      className={cn(
+                        "h-10 border-b border-border last:border-b-0 hover:bg-subtle transition-colors duration-150",
+                        errs.length > 0 && "bg-warning/10"
+                      )}
+                    >
+                      <td className="px-2 text-center">
                         <input
                           type="checkbox"
+                          className="accent-accent"
                           checked={selected[i] ?? false}
                           onChange={(e) =>
                             setSelected((prev) => {
@@ -341,31 +374,38 @@ export function ImportWizard({
                         />
                       </td>
                       {EDIT_COLUMNS.map((c) => (
-                        <td key={c.key} className="px-1 py-1">
+                        <td key={c.key} className="px-1">
                           <input
                             type={c.key === "dateOfBirth" ? "date" : "text"}
                             value={String(p[c.key] ?? "")}
                             onChange={(e) => updatePerson(i, c.key, e.target.value)}
-                            className={`${c.width} rounded-md border border-transparent hover:border-slate-200 focus:border-blue-500 bg-transparent px-1.5 py-1 text-slate-900 focus:outline-none`}
+                            className={`${c.width} h-8 rounded-sm border border-transparent hover:border-border focus:border-accent bg-transparent px-1.5 text-fg focus:outline-none`}
                           />
                         </td>
                       ))}
-                      <td className="px-1 py-1">
+                      <td className="px-1">
                         <select
                           value={p.role}
                           onChange={(e) => updatePerson(i, "role", e.target.value)}
-                          className="rounded-md border border-slate-200 bg-white px-1 py-1 text-slate-900"
+                          className="h-8 rounded-sm border border-border bg-surface px-1.5 text-fg"
                         >
                           <option value="PARTICIPANT">Teilnehmer/in</option>
                           <option value="SUPERVISOR">Betreuer/in</option>
                         </select>
                       </td>
-                      <td className="px-2 py-1 whitespace-nowrap">
+                      <td className="px-2 whitespace-nowrap">
                         {errs.length === 0 ? (
-                          <span className="text-green-700 font-medium">✓ vollständig</span>
+                          <span className="inline-flex items-center gap-1 text-success font-medium">
+                            <CheckCircle2 className="size-3.5" strokeWidth={1.75} />
+                            vollständig
+                          </span>
                         ) : (
-                          <span className="text-amber-800" title={errs.join(", ")}>
-                            ⚠ {errs[0]}
+                          <span
+                            className="inline-flex items-center gap-1 text-warning"
+                            title={errs.join(", ")}
+                          >
+                            <AlertTriangle className="size-3.5 shrink-0" strokeWidth={1.75} />
+                            {errs[0]}
                             {errs.length > 1 ? ` (+${errs.length - 1})` : ""}
                           </span>
                         )}
@@ -378,56 +418,37 @@ export function ImportWizard({
           </div>
 
           <div className="flex flex-wrap items-end justify-between gap-3">
-            <div className="flex flex-wrap items-end gap-3">
-              <label className="text-xs text-slate-600">
-                Standard-Rolle
-                <select
-                  value={defaultRole}
-                  onChange={(e) => {
-                    const r = e.target.value as "PARTICIPANT" | "SUPERVISOR";
-                    setDefaultRole(r);
-                    remap(table, mapping, r);
-                  }}
-                  className="mt-1 block rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
-                >
-                  <option value="PARTICIPANT">Teilnehmer/in</option>
-                  <option value="SUPERVISOR">Betreuer/in</option>
-                </select>
-              </label>
-              {eventId && eventDays && (
-                <label className="text-xs text-slate-600">
-                  In Maßnahme eintragen für
-                  <select
-                    value={date}
-                    onChange={(e) => setDate(e.target.value)}
-                    className="mt-1 block rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
-                  >
-                    {eventDays.length > 1 && <option value="ALL">Alle {eventDays.length} Tage</option>}
-                    {eventDays.map((d) => (
-                      <option key={d} value={d}>
-                        {d.split("-").reverse().join(".")}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-            </div>
+            <label className="text-xs font-medium text-muted space-y-1 block">
+              <span>Standard-Rolle</span>
+              <select
+                value={defaultRole}
+                onChange={(e) => {
+                  const r = e.target.value as "PARTICIPANT" | "SUPERVISOR";
+                  setDefaultRole(r);
+                  remap(table, mapping, r);
+                }}
+                className={`${selectClasses} block`}
+              >
+                <option value="PARTICIPANT">Teilnehmer/in</option>
+                <option value="SUPERVISOR">Betreuer/in</option>
+              </select>
+            </label>
             <button
               type="button"
               disabled={busy || selectedValid.length === 0}
               onClick={doImport}
               data-testid="import-submit"
-              className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-40 cursor-pointer"
+              className={buttonClasses("primary")}
             >
-              {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-              {selectedValid.length} Person(en) übernehmen
-              {eventId ? " & eintragen" : ""}
+              {busy
+                ? "Wird übernommen…"
+                : `${selectedValid.length} Person(en) übernehmen${eventId ? " & eintragen" : ""}`}
             </button>
           </div>
           {selectedCount > selectedValid.length && (
-            <p className="text-xs text-amber-800">
-              {selectedCount - selectedValid.length} ausgewählte Zeile(n) sind unvollständig und werden erst nach
-              Korrektur übernommen.
+            <p className="text-xs text-warning tabular-nums">
+              {selectedCount - selectedValid.length} ausgewählte Zeile(n) sind unvollständig und
+              werden erst nach Korrektur übernommen.
             </p>
           )}
         </div>

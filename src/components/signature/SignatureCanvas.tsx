@@ -6,6 +6,7 @@ import { getStroke } from "perfect-freehand";
 import { CheckCircle2, RotateCcw, ShieldCheck } from "lucide-react";
 import type { Stroke, StrokePoint, SignatureResult } from "@/types/signature.types";
 import { recordSignature } from "@/actions/signature.actions";
+import { buttonClasses } from "@/components/ui/primitives";
 
 const INK = "#0b1f4d";
 
@@ -75,7 +76,18 @@ interface CaptureProps extends BaseProps {
   submitLabel?: string;
 }
 
-type Props = AttendanceProps | CaptureProps;
+interface RemoteProps extends BaseProps {
+  mode: "remote";
+  onRemoteSubmit: (data: {
+    strokes: Stroke[];
+    clientTimestamp: number;
+    deviceHint: string;
+    imageDataUrl?: string;
+  }) => Promise<SignatureResult>;
+  onSuccess?: (result: SignatureResult) => void;
+}
+
+type Props = AttendanceProps | CaptureProps | RemoteProps;
 
 export function SignatureCanvas(props: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -162,6 +174,7 @@ export function SignatureCanvas(props: Props) {
   const handleSubmit = async () => {
     if (strokes.length === 0) return;
     const imageDataUrl = strokesToPng(strokes);
+    const deviceHint = `${navigator.platform} ${navigator.userAgent.slice(0, 50)}`.slice(0, 100);
 
     if (props.mode === "capture") {
       if (imageDataUrl) props.onCapture({ strokes, imageDataUrl });
@@ -169,16 +182,24 @@ export function SignatureCanvas(props: Props) {
     }
 
     setIsPending(true);
-    const res = await recordSignature({
-      attendanceId: props.attendanceId,
-      eventId: props.eventId,
-      participantId: props.participantId,
-      eventDate: props.eventDate,
-      strokes,
-      clientTimestamp: Date.now(),
-      deviceHint: `${navigator.platform} ${navigator.userAgent.slice(0, 50)}`.slice(0, 100),
-      imageDataUrl,
-    });
+    const res =
+      props.mode === "remote"
+        ? await props.onRemoteSubmit({
+            strokes,
+            clientTimestamp: Date.now(),
+            deviceHint,
+            imageDataUrl,
+          })
+        : await recordSignature({
+            attendanceId: props.attendanceId,
+            eventId: props.eventId,
+            participantId: props.participantId,
+            eventDate: props.eventDate,
+            strokes,
+            clientTimestamp: Date.now(),
+            deviceHint,
+            imageDataUrl,
+          });
     setResult(res);
     setIsPending(false);
     if (res.success) props.onSuccess?.(res);
@@ -186,16 +207,16 @@ export function SignatureCanvas(props: Props) {
 
   if (result?.success) {
     return (
-      <div className="flex flex-col items-center gap-2 p-6 bg-green-50 rounded-2xl border border-green-200 text-center">
-        <CheckCircle2 className="h-8 w-8 text-green-600" />
-        <p className="font-semibold text-green-900">Unterschrift gesichert</p>
-        <p className="text-xs text-green-700">
+      <div className="flex flex-col items-center gap-2 p-6 bg-success/10 rounded-lg border border-success/30 text-center">
+        <CheckCircle2 className="size-6 text-success" strokeWidth={1.75} />
+        <p className="text-sm font-semibold text-fg">Unterschrift gesichert</p>
+        <p className="text-xs text-muted">
           SHA-256 Hash:{" "}
-          <code className="font-mono bg-green-100 px-2 py-0.5 rounded">
+          <code className="font-mono bg-surface border border-border px-2 py-0.5 rounded-sm text-fg">
             {result.hashPreview}…
           </code>
         </p>
-        <p className="text-[11px] text-green-600">{result.signedAt}</p>
+        <p className="text-xs text-muted tabular-nums">{result.signedAt}</p>
       </div>
     );
   }
@@ -203,16 +224,17 @@ export function SignatureCanvas(props: Props) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2 text-sm">
-        <span className="font-medium text-slate-700">
-          Unterschrift von: <strong className="text-slate-900">{props.participantName}</strong>
+        <span className="text-muted">
+          Unterschrift von: <strong className="font-semibold text-fg">{props.participantName}</strong>
         </span>
-        <span className="inline-flex items-center gap-1 text-xs text-slate-500 text-right">
-          <ShieldCheck className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+        <span className="inline-flex items-center gap-1 text-xs text-muted text-right">
+          <ShieldCheck className="size-3.5 text-muted shrink-0" strokeWidth={1.75} />
           {props.badge ?? "Hash-Kette + verschlüsselt"}
         </span>
       </div>
 
-      <div className="relative border-2 border-dashed border-slate-300 rounded-2xl overflow-hidden bg-white">
+      {/* Weißer Schreibbereich für dunkle Tinte (#0b1f4d) in Hell- und Dunkelmodus */}
+      <div className="relative border border-dashed border-border-strong rounded-lg overflow-hidden bg-white">
         <canvas
           ref={canvasRef}
           data-testid="signature-canvas"
@@ -224,31 +246,31 @@ export function SignatureCanvas(props: Props) {
           onPointerCancel={handleUp}
           onPointerLeave={handleUp}
         />
-        <div className="absolute left-6 right-6 bottom-8 border-b border-slate-300 pointer-events-none" />
+        <div className="absolute left-6 right-6 bottom-8 border-b border-border-strong pointer-events-none" />
         {strokes.length === 0 && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-            <span className="text-slate-400 text-sm">
+            <span className="text-faint text-sm">
               Hier mit Finger, Stift oder Maus unterschreiben
             </span>
           </div>
         )}
       </div>
 
-      <div className="flex gap-3">
+      <div className="flex gap-2">
         <button
           type="button"
           onClick={handleClear}
           disabled={isPending}
-          className="inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50 transition-colors disabled:opacity-50 cursor-pointer"
+          className={buttonClasses("secondary")}
         >
-          <RotateCcw className="h-4 w-4" />
+          <RotateCcw className="size-4" strokeWidth={1.75} />
           Löschen
         </button>
         <button
           type="button"
           onClick={handleSubmit}
           disabled={strokes.length === 0 || isPending}
-          className="flex-1 py-3 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+          className={buttonClasses("primary", "flex-1")}
         >
           {isPending
             ? "Wird gesichert…"
@@ -259,7 +281,7 @@ export function SignatureCanvas(props: Props) {
       </div>
 
       {result?.error && (
-        <p className="text-sm text-red-600 bg-red-50 px-3 py-2 rounded-xl border border-red-200">
+        <p className="text-sm text-danger bg-danger/10 px-3 py-2 rounded-md border border-danger/25">
           {result.error}
         </p>
       )}

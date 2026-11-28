@@ -8,6 +8,7 @@ import {
   registerClubAndAdmin,
   type AuthActionState,
 } from "@/actions/auth.actions";
+import { buttonClasses, inputClasses } from "@/components/ui/primitives";
 
 export function RegisterForm() {
   const [state, formAction, isPending] = useActionState<
@@ -18,22 +19,19 @@ export function RegisterForm() {
   return (
     <form action={formAction} className="space-y-4">
       {state?.error && (
-        <div className="flex items-center gap-2 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
-          <AlertCircle className="h-4 w-4 shrink-0" />
+        <div className="flex items-center gap-2 rounded-md bg-danger/10 border border-danger/25 px-3 py-2 text-sm text-danger">
+          <AlertCircle className="size-4 shrink-0" strokeWidth={1.75} />
           <span>{state.error}</span>
         </div>
       )}
 
       <div className="space-y-3">
-        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+        <p className="text-xs uppercase tracking-wide text-faint">
           Vereinsdaten
         </p>
 
-        <div>
-          <label
-            htmlFor="clubName"
-            className="block text-sm font-medium text-slate-700 mb-1"
-          >
+        <div className="space-y-1">
+          <label htmlFor="clubName" className="block text-sm font-medium text-fg">
             Vereinsname *
           </label>
           <input
@@ -42,16 +40,13 @@ export function RegisterForm() {
             type="text"
             required
             placeholder="TSV Beispiel München e.V."
-            className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+            className={inputClasses}
           />
         </div>
 
-        <div>
-          <label
-            htmlFor="clubStreet"
-            className="block text-sm font-medium text-slate-700 mb-1"
-          >
-            Straße & Hausnummer *
+        <div className="space-y-1">
+          <label htmlFor="clubStreet" className="block text-sm font-medium text-fg">
+            Straße &amp; Hausnummer *
           </label>
           <input
             id="clubStreet"
@@ -59,16 +54,13 @@ export function RegisterForm() {
             type="text"
             required
             placeholder="Sportparkstraße 12"
-            className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+            className={inputClasses}
           />
         </div>
 
         <div className="grid grid-cols-3 gap-3">
-          <div>
-            <label
-              htmlFor="clubZip"
-              className="block text-sm font-medium text-slate-700 mb-1"
-            >
+          <div className="space-y-1">
+            <label htmlFor="clubZip" className="block text-sm font-medium text-fg">
               PLZ *
             </label>
             <input
@@ -78,14 +70,11 @@ export function RegisterForm() {
               required
               maxLength={5}
               placeholder="80331"
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+              className={inputClasses}
             />
           </div>
-          <div className="col-span-2">
-            <label
-              htmlFor="clubCity"
-              className="block text-sm font-medium text-slate-700 mb-1"
-            >
+          <div className="col-span-2 space-y-1">
+            <label htmlFor="clubCity" className="block text-sm font-medium text-fg">
               Ort *
             </label>
             <input
@@ -94,16 +83,13 @@ export function RegisterForm() {
               type="text"
               required
               placeholder="München"
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+              className={inputClasses}
             />
           </div>
         </div>
 
-        <div>
-          <label
-            htmlFor="registrationNo"
-            className="block text-sm font-medium text-slate-700 mb-1"
-          >
+        <div className="space-y-1">
+          <label htmlFor="registrationNo" className="block text-sm font-medium text-fg">
             BLSV-Vereinsnummer (optional)
           </label>
           <input
@@ -111,23 +97,20 @@ export function RegisterForm() {
             name="registrationNo"
             type="text"
             placeholder="z. B. 10245"
-            className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+            className={inputClasses}
           />
         </div>
       </div>
 
-      <hr className="border-slate-200" />
+      <hr className="border-border" />
 
       <div className="space-y-3">
-        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+        <p className="text-xs uppercase tracking-wide text-faint">
           Administrator-Zugang
         </p>
 
-        <div>
-          <label
-            htmlFor="adminName"
-            className="block text-sm font-medium text-slate-700 mb-1"
-          >
+        <div className="space-y-1">
+          <label htmlFor="adminName" className="block text-sm font-medium text-fg">
             Vor- und Nachname *
           </label>
           <input
@@ -136,15 +119,12 @@ export function RegisterForm() {
             type="text"
             required
             placeholder="Max Mustermann"
-            className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+            className={inputClasses}
           />
         </div>
 
-        <div>
-          <label
-            htmlFor="email"
-            className="block text-sm font-medium text-slate-700 mb-1"
-          >
+        <div className="space-y-1">
+          <label htmlFor="email" className="block text-sm font-medium text-fg">
             E-Mail-Adresse *
           </label>
           <input
@@ -154,15 +134,12 @@ export function RegisterForm() {
             required
             autoComplete="email"
             placeholder="jugendleitung@verein.de"
-            className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+            className={inputClasses}
           />
         </div>
 
-        <div>
-          <label
-            htmlFor="password"
-            className="block text-sm font-medium text-slate-700 mb-1"
-          >
+        <div className="space-y-1">
+          <label htmlFor="password" className="block text-sm font-medium text-fg">
             Passwort (mind. 8 Zeichen) *
           </label>
           <input
@@ -173,7 +150,7 @@ export function RegisterForm() {
             minLength={8}
             autoComplete="new-password"
             placeholder="••••••••"
-            className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+            className={inputClasses}
           />
         </div>
       </div>
@@ -181,17 +158,17 @@ export function RegisterForm() {
       <button
         type="submit"
         disabled={isPending}
-        className="w-full flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700 active:bg-blue-800 transition-colors disabled:opacity-50 cursor-pointer"
+        className={buttonClasses("primary", "w-full")}
       >
-        <Building2 className="h-4 w-4" />
+        <Building2 className="size-4" strokeWidth={1.75} />
         {isPending ? "Verein wird angelegt…" : "Verein & Konto erstellen"}
       </button>
 
-      <p className="text-center text-sm text-slate-600 pt-1">
+      <p className="text-sm text-muted pt-1">
         Bereits registriert?{" "}
         <Link
           href="/login"
-          className="font-semibold text-blue-600 hover:text-blue-700"
+          className="font-medium text-accent hover:text-accent-hover underline-offset-4 hover:underline"
         >
           Zum Login
         </Link>

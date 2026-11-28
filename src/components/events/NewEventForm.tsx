@@ -4,6 +4,13 @@
 import { useActionState, useState } from "react";
 import { CalendarPlus, AlertCircle } from "lucide-react";
 import { createEvent, type EventActionState } from "@/actions/event.actions";
+import {
+  buttonClasses,
+  inputClasses,
+  panelClasses,
+  selectClasses,
+  textareaClasses,
+} from "@/components/ui/primitives";
 
 export function NewEventForm() {
   const [state, formAction, isPending] = useActionState<
@@ -18,17 +25,17 @@ export function NewEventForm() {
   return (
     <form
       action={formAction}
-      className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-5 max-w-2xl"
+      className={`${panelClasses} p-6 space-y-4 max-w-2xl`}
     >
       {state?.error && (
-        <div className="flex items-center gap-2 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
-          <AlertCircle className="h-4 w-4 shrink-0" />
+        <div className="flex items-center gap-2 rounded-md bg-danger/10 border border-danger/25 px-3 py-2 text-sm text-danger">
+          <AlertCircle className="size-4 shrink-0" strokeWidth={1.75} />
           <span>{state.error}</span>
         </div>
       )}
 
-      <div>
-        <label className="block text-sm font-medium text-slate-700 mb-1">
+      <div className="space-y-1">
+        <label className="block text-sm font-medium text-fg">
           Bezeichnung der Maßnahme *
         </label>
         <input
@@ -36,13 +43,13 @@ export function NewEventForm() {
           type="text"
           required
           placeholder="z. B. Sommer-Jugendfreizeit Ammersee 2026"
-          className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+          className={inputClasses}
         />
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">
+        <div className="space-y-1">
+          <label className="block text-sm font-medium text-fg">
             Art der Maßnahme *
           </label>
           <select
@@ -51,7 +58,7 @@ export function NewEventForm() {
             onChange={(e) =>
               setEventType(e.target.value as "DAY_CAMP" | "OVERNIGHT_CAMP")
             }
-            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+            className={`${selectClasses} w-full`}
           >
             <option value="DAY_CAMP">Tagesmaßnahme (5,00 € / Tag, ab 2 Std.)</option>
             <option value="OVERNIGHT_CAMP">
@@ -60,14 +67,14 @@ export function NewEventForm() {
           </select>
         </div>
 
-        <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">
+        <div className="space-y-1">
+          <label className="block text-sm font-medium text-fg">
             Förderträger *
           </label>
           <select
             name="fundingBody"
             defaultValue="MSJ"
-            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+            className={`${selectClasses} w-full`}
           >
             <option value="MSJ">MSJ — Münchner Sportjugend</option>
             <option value="BSJ">BSJ — Bayerische Sportjugend</option>
@@ -77,34 +84,34 @@ export function NewEventForm() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">
+        <div className="space-y-1">
+          <label className="block text-sm font-medium text-fg">
             Startdatum *
           </label>
           <input
             name="startDate"
             type="date"
             required
-            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+            className={inputClasses}
           />
         </div>
-        <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">
+        <div className="space-y-1">
+          <label className="block text-sm font-medium text-fg">
             Enddatum *
           </label>
           <input
             name="endDate"
             type="date"
             required
-            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+            className={inputClasses}
           />
         </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
         {eventType === "DAY_CAMP" ? (
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
+          <div className="space-y-1">
+            <label className="block text-sm font-medium text-fg">
               Dauer pro Tag (Stunden, min. 2) *
             </label>
             <input
@@ -114,12 +121,12 @@ export function NewEventForm() {
               min={2}
               defaultValue={4}
               required
-              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+              className={`${inputClasses} tabular-nums`}
             />
           </div>
         ) : (
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
+          <div className="space-y-1">
+            <label className="block text-sm font-medium text-fg">
               Anzahl Übernachtungen (max. 21 anrechenbar) *
             </label>
             <input
@@ -129,44 +136,46 @@ export function NewEventForm() {
               max={21}
               defaultValue={5}
               required
-              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+              className={`${inputClasses} tabular-nums`}
             />
           </div>
         )}
 
-        <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">
+        <div className="space-y-1">
+          <label className="block text-sm font-medium text-fg">
             Veranstaltungsort (optional)
           </label>
           <input
             name="location"
             type="text"
             placeholder="z. B. Jugendzeltplatz Herrsching"
-            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+            className={inputClasses}
           />
         </div>
       </div>
 
-      <div>
-        <label className="block text-sm font-medium text-slate-700 mb-1">
+      <div className="space-y-1">
+        <label className="block text-sm font-medium text-fg">
           Beschreibung / Überfachliche Jugendarbeit (optional)
         </label>
         <textarea
           name="description"
           rows={3}
           placeholder="Kurze Beschreibung des Programms (z. B. Teamspiele, Demokratiebildung, Ausflüge)…"
-          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+          className={textareaClasses}
         />
       </div>
 
-      <button
-        type="submit"
-        disabled={isPending}
-        className="w-full flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700 transition-colors disabled:opacity-50 cursor-pointer"
-      >
-        <CalendarPlus className="h-4 w-4" />
-        {isPending ? "Maßnahme wird erstellt…" : "Maßnahme anlegen"}
-      </button>
+      <div className="pt-2">
+        <button
+          type="submit"
+          disabled={isPending}
+          className={buttonClasses("primary")}
+        >
+          <CalendarPlus className="size-4" strokeWidth={1.75} />
+          {isPending ? "Maßnahme wird erstellt…" : "Maßnahme anlegen"}
+        </button>
+      </div>
     </form>
   );
 }

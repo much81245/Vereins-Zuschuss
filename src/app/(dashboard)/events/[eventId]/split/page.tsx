@@ -6,6 +6,7 @@ import { ArrowLeft, Building, Trees, HelpCircle } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/prisma";
 import { splitParticipantsByMunicipality } from "@/lib/subsidy/municipalityDetector";
+import { badgeClasses, panelClasses, type BadgeTone } from "@/components/ui/primitives";
 
 async function SplitContent({ eventId }: { eventId: string }) {
   const session = await auth();
@@ -56,19 +57,19 @@ async function SplitContent({ eventId }: { eventId: string }) {
   );
 
   return (
-    <div className="space-y-6">
-      <div>
+    <div className="space-y-8">
+      <div className="space-y-2">
         <Link
           href={`/events/${eventId}`}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900 mb-3"
+          className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-fg transition-colors duration-150"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ArrowLeft className="size-4" strokeWidth={1.75} />
           Zurück zur Maßnahme
         </Link>
-        <h1 className="text-2xl font-bold text-slate-900">
+        <h1 className="text-xl font-semibold tracking-tight text-fg">
           Stadt- / Landkreis-Splitter — {ev.title}
         </h1>
-        <p className="text-sm text-slate-500 mt-1">
+        <p className="text-sm text-muted">
           Automatische Aufteilung anhand der Wohnort-PLZ für getrennte
           Förderanträge bei MSJ und KJR München-Land.
         </p>
@@ -78,15 +79,15 @@ async function SplitContent({ eventId }: { eventId: string }) {
         <SplitCard
           title="Liste 1: MSJ (Stadt München)"
           subtitle="PLZ 80331 – 81929"
-          icon={<Building className="h-5 w-5 text-blue-600" />}
-          badgeClass="bg-blue-50 text-blue-700 border-blue-200"
+          icon={<Building className="size-4 text-muted" strokeWidth={1.75} />}
+          badgeTone="accent"
           items={msj}
         />
         <SplitCard
           title="Liste 2: KJR (Landkreis München)"
           subtitle="Gemeinden im Landkreis München"
-          icon={<Trees className="h-5 w-5 text-emerald-600" />}
-          badgeClass="bg-emerald-50 text-emerald-700 border-emerald-200"
+          icon={<Trees className="size-4 text-muted" strokeWidth={1.75} />}
+          badgeTone="info"
           items={kjr}
         />
       </div>
@@ -95,8 +96,8 @@ async function SplitContent({ eventId }: { eventId: string }) {
         <SplitCard
           title="Sonstige Wohnorte (nicht MSJ / KJR München-Land)"
           subtitle="Prüfen, ob ggf. ein anderer Kreisjugendring zuständig ist"
-          icon={<HelpCircle className="h-5 w-5 text-slate-500" />}
-          badgeClass="bg-slate-100 text-slate-700 border-slate-200"
+          icon={<HelpCircle className="size-4 text-muted" strokeWidth={1.75} />}
+          badgeTone="neutral"
           items={other}
         />
       )}
@@ -108,13 +109,13 @@ function SplitCard({
   title,
   subtitle,
   icon,
-  badgeClass,
+  badgeTone,
   items,
 }: {
   title: string;
   subtitle: string;
   icon: React.ReactNode;
-  badgeClass: string;
+  badgeTone: BadgeTone;
   items: Array<{
     id: string;
     firstName: string;
@@ -126,45 +127,50 @@ function SplitCard({
   }>;
 }) {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-      <div className="p-5 border-b border-slate-200 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+    <div className={`${panelClasses} overflow-hidden`}>
+      <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
           {icon}
           <div>
-            <h2 className="font-semibold text-slate-900">{title}</h2>
-            <p className="text-xs text-slate-500">{subtitle}</p>
+            <h2 className="text-sm font-semibold text-fg">{title}</h2>
+            <p className="text-xs text-muted">{subtitle}</p>
           </div>
         </div>
-        <span
-          className={`rounded-full border px-3 py-1 text-xs font-bold ${badgeClass}`}
-        >
+        <span className={badgeClasses(badgeTone, "tabular-nums")}>
           {items.length} Personen
         </span>
       </div>
 
       {items.length === 0 ? (
-        <p className="p-6 text-sm text-slate-500 text-center">
+        <p className="p-6 text-sm text-muted">
           Keine Personen in dieser Kategorie.
         </p>
       ) : (
-        <ul className="divide-y divide-slate-200">
-          {items.map((p) => (
-            <li
-              key={p.id}
-              className="px-5 py-3 flex items-center justify-between text-sm"
-            >
-              <div>
-                <p className="font-medium text-slate-900">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-border h-9 text-xs font-medium text-muted text-left">
+              <th className="px-4 font-medium">Name</th>
+              <th className="px-4 font-medium">Adresse</th>
+              <th className="px-4 font-medium text-right">Rolle</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((p) => (
+              <tr
+                key={p.id}
+                className="h-10 border-b border-border last:border-b-0 hover:bg-subtle transition-colors duration-150"
+              >
+                <td className="px-4 font-medium text-fg">
                   {p.lastName}, {p.firstName}
-                </p>
-                <p className="text-xs text-slate-500">
+                </td>
+                <td className="px-4 text-xs text-muted">
                   {p.street}, {p.zip} {p.city}
-                </p>
-              </div>
-              <span className="text-xs text-slate-500">{p.role}</span>
-            </li>
-          ))}
-        </ul>
+                </td>
+                <td className="px-4 text-right text-xs text-muted">{p.role}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
     </div>
   );
@@ -175,13 +181,8 @@ export default function EventSplitPage({
 }: {
   params: Promise<{ eventId: string }>;
 }) {
-
   return (
-    <Suspense
-      fallback={
-        <div className="h-64 rounded-2xl bg-slate-200 animate-pulse" />
-      }
-    >
+    <Suspense fallback={<div className="h-64 rounded-lg bg-subtle animate-pulse" />}>
       <SplitContentFromParams params={params} />
     </Suspense>
   );

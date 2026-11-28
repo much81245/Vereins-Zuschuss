@@ -43,3 +43,11 @@ next-env.d.ts
 node_modules/
 dist/
 .env
+
+# OpenNext
+.open-next
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example

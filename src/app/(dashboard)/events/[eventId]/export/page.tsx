@@ -9,6 +9,7 @@ import { formatDateDe, loadEventBundle } from "@/lib/events/eventData";
 import { ComplianceChecklist } from "@/components/events/ComplianceChecklist";
 import { SubmitApplicationForm } from "@/components/events/SubmitApplicationForm";
 import { isMailConfigured } from "@/lib/mail";
+import { buttonClasses, cn, panelClasses } from "@/components/ui/primitives";
 
 const eur = (n: number) => n.toLocaleString("de-DE", { style: "currency", currency: "EUR" });
 
@@ -21,32 +22,35 @@ async function ExportContent({ eventId }: { eventId: string }) {
   const isAdmin = session!.user.role !== "TRAINER";
 
   return (
-    <div className="space-y-6">
-      <div>
+    <div className="space-y-8">
+      <div className="space-y-2">
         <Link
           href={`/events/${eventId}`}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900 mb-3"
+          className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-fg transition-colors duration-150"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ArrowLeft className="size-4" strokeWidth={1.75} />
           Zurück zur Maßnahme
         </Link>
-        <h1 className="text-2xl font-bold text-slate-900">Zuschussantrag — {ev.title}</h1>
-        <p className="text-sm text-slate-500 mt-1">
-          {program.name} · Formular „Teilnahmeliste für überfachliche Maßnahmen“ wird automatisch mit{" "}
-          {people.length} Personen und ihren Unterschriften befüllt.
+        <h1 className="text-xl font-semibold tracking-tight text-fg">
+          Zuschussantrag — {ev.title}
+        </h1>
+        <p className="text-sm text-muted">
+          {program.name} · {people.length} Personen
         </p>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-12 items-start">
         <div className="lg:col-span-7 space-y-6">
           {/* Antragsvorschau */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
+          <div className={`${panelClasses} p-6 space-y-4`}>
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
-                <p className="text-xs font-medium text-slate-500">Beantragter Zuschuss</p>
-                <p className="text-3xl font-bold text-slate-900">{eur(subsidy.secured)}</p>
-                <p className="text-xs text-slate-500">
-                  von rechnerisch {eur(subsidy.expected)} ({compliance.eligibleParticipantIds.length} förderfähige &
+                <p className="text-xs text-muted">Beantragter Zuschuss</p>
+                <p className="mt-1 text-2xl font-semibold tabular-nums tracking-tight text-fg">
+                  {eur(subsidy.secured)}
+                </p>
+                <p className="text-xs text-muted mt-1 tabular-nums">
+                  von rechnerisch {eur(subsidy.expected)} ({compliance.eligibleParticipantIds.length} förderfähige &amp;
                   unterschriebene Teilnehmende)
                 </p>
               </div>
@@ -55,43 +59,46 @@ async function ExportContent({ eventId }: { eventId: string }) {
                   href={`/api/events/${eventId}/pdf?inline=1`}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-2 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  className={buttonClasses("secondary")}
                 >
-                  <Eye className="h-4 w-4" />
+                  <Eye className="size-4" strokeWidth={1.75} />
                   Vorschau
                 </a>
                 <a
                   href={`/api/events/${eventId}/pdf`}
                   data-testid="download-pdf"
-                  className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
+                  className={buttonClasses(ev.isLocked || !isAdmin ? "primary" : "secondary")}
                 >
-                  <Download className="h-4 w-4" />
+                  <Download className="size-4" strokeWidth={1.75} />
                   PDF herunterladen
                 </a>
               </div>
             </div>
             {!ev.isLocked && (
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-muted">
                 Solange der Antrag nicht eingereicht ist, enthält das PDF den Vermerk „Entwurf“.
               </p>
             )}
           </div>
 
           {ev.isLocked ? (
-            <div className="rounded-2xl border border-slate-300 bg-slate-900 text-white p-6 space-y-2">
-              <p className="font-semibold flex items-center gap-2">
-                <Lock className="h-5 w-5" /> Eingereicht am {ev.submittedAt ? formatDateDe(ev.submittedAt) : "—"}
+            <div className="rounded-lg border border-border bg-subtle p-6 space-y-2">
+              <p className="text-sm font-semibold text-fg flex items-center gap-2">
+                <Lock className="size-4 text-success" strokeWidth={1.75} />
+                Eingereicht am {ev.submittedAt ? formatDateDe(ev.submittedAt) : "—"}
               </p>
-              <p className="text-sm text-slate-300">
+              <p className="text-sm text-muted">
                 Unterschrieben von {ev.submitterName} ({ev.submitterRole})
                 {ev.submittedTo ? (
                   <>
                     {" "}
-                    · <Mail className="inline h-3.5 w-3.5" /> {ev.submittedTo}
+                    · <Mail className="inline size-3.5" strokeWidth={1.75} /> {ev.submittedTo}
                   </>
                 ) : null}
               </p>
-              <p className="text-xs font-mono text-slate-400 break-all">Datensatz-Hash: {ev.integrityHash}</p>
+              <p className="text-xs font-mono text-muted break-all">
+                Datensatz-Hash: {ev.integrityHash}
+              </p>
             </div>
           ) : isAdmin ? (
             <SubmitApplicationForm
@@ -100,49 +107,52 @@ async function ExportContent({ eventId }: { eventId: string }) {
               defaultRole="Vorstand / Jugendleitung"
               defaultRecipient={program.submissionEmail ?? ""}
               canSubmit={compliance.readyToSubmit}
-              blockingReasons={compliance.checks.filter((c) => c.status === "error").map((c) => `${c.label}: ${c.detail}`)}
+              blockingReasons={compliance.checks
+                .filter((c) => c.status === "error")
+                .map((c) => `${c.label}: ${c.detail}`)}
             />
           ) : (
-            <div className="rounded-2xl border border-blue-200 bg-blue-50 p-5 text-sm text-blue-900">
+            <div className="rounded-lg border border-info/30 bg-info/10 p-4 text-sm text-fg">
               Die Einreichung unterschreibt die Vereinsvertretung (Vereins-Admin). Als Übungsleiter/in
               kannst du die Liste vorbereiten und das PDF herunterladen.
             </div>
           )}
+
           {!isMailConfigured() && !ev.isLocked && (
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-muted">
               Demo-Modus: Ohne SMTP-Konfiguration wird der E-Mail-Versand simuliert und protokolliert.
             </p>
           )}
 
           {/* Integrität */}
           <div
-            className={`rounded-2xl border p-5 shadow-sm ${
-              integrity.valid ? "border-green-200 bg-white" : "border-red-300 bg-red-50"
-            }`}
+            className={cn(
+              panelClasses,
+              "p-4 flex items-center gap-3",
+              integrity.valid ? "border-success/30" : "border-danger/30 bg-danger/10"
+            )}
           >
-            <div className="flex items-center gap-3">
-              {integrity.valid ? (
-                <ShieldCheck className="h-7 w-7 text-green-600" />
-              ) : (
-                <AlertTriangle className="h-7 w-7 text-red-600" />
-              )}
-              <div>
-                <h2 className="font-semibold text-slate-900">Certificate of Integrity</h2>
-                <p className="text-sm text-slate-600">
-                  {integrity.valid
-                    ? `${integrity.details.length} Unterschriften – Hash-Kette lückenlos verifiziert.`
-                    : "Achtung: Mindestens ein Hash in der Kette weicht ab!"}
-                </p>
-              </div>
+            {integrity.valid ? (
+              <ShieldCheck className="size-5 text-success shrink-0" strokeWidth={1.75} />
+            ) : (
+              <AlertTriangle className="size-5 text-danger shrink-0" strokeWidth={1.75} />
+            )}
+            <div>
+              <h2 className="text-sm font-semibold text-fg">Certificate of Integrity</h2>
+              <p className="text-xs text-muted">
+                {integrity.valid
+                  ? `${integrity.details.length} Unterschriften – Hash-Kette lückenlos verifiziert.`
+                  : "Achtung: Mindestens ein Hash in der Kette weicht ab!"}
+              </p>
             </div>
           </div>
         </div>
 
         <div className="lg:col-span-5 space-y-4">
           <ComplianceChecklist result={compliance} />
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h3 className="text-sm font-semibold text-slate-900">Beizufügende Unterlagen</h3>
-            <ul className="mt-2 text-xs text-slate-600 list-disc pl-5 space-y-1">
+          <div className={`${panelClasses} p-4`}>
+            <h3 className="text-sm font-semibold text-fg">Beizufügende Unterlagen</h3>
+            <ul className="mt-2 text-xs text-muted list-disc pl-5 space-y-1">
               {program.requiredDocuments.map((d) => (
                 <li key={d}>{d}</li>
               ))}
@@ -156,7 +166,7 @@ async function ExportContent({ eventId }: { eventId: string }) {
 
 export default function EventExportPage({ params }: { params: Promise<{ eventId: string }> }) {
   return (
-    <Suspense fallback={<div className="h-64 rounded-2xl bg-slate-200 animate-pulse" />}>
+    <Suspense fallback={<div className="h-64 rounded-lg bg-subtle animate-pulse" />}>
       <ExportContentFromParams params={params} />
     </Suspense>
   );

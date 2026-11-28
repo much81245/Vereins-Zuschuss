@@ -1,9 +1,10 @@
 // src/app/(auth)/register/page.tsx
 import { RegisterTabs } from "@/components/auth/RegisterTabs";
+import { panelClasses } from "@/components/ui/primitives";
 
 export default function RegisterPage() {
   return (
-    <div className="bg-white rounded-2xl shadow-lg border border-slate-200 p-8 my-8">
+    <div className={`${panelClasses} p-6`}>
       <RegisterTabs />
     </div>
   );

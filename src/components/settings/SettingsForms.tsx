@@ -11,31 +11,79 @@ import {
   updateProfile,
   type TeamActionState,
 } from "@/actions/team.actions";
-
-const inputCls =
-  "mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none";
+import { buttonClasses, inputClasses, selectClasses } from "@/components/ui/primitives";
 
 function Msg({ state }: { state?: TeamActionState }) {
   if (!state) return null;
-  if (state.error) return <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">{state.error}</p>;
-  if (state.message) return <p className="text-sm text-green-800 bg-green-50 border border-green-200 rounded-xl px-3 py-2">{state.message}</p>;
+  if (state.error) {
+    return (
+      <p className="text-xs text-danger bg-danger/10 border border-danger/25 rounded-md px-3 py-2">
+        {state.error}
+      </p>
+    );
+  }
+  if (state.message) {
+    return (
+      <p className="text-xs text-success bg-success/10 border border-success/25 rounded-md px-3 py-2">
+        {state.message}
+      </p>
+    );
+  }
   return null;
 }
 
-export function ClubForm({ club }: { club: { name: string; street: string; zip: string; city: string; email: string; phone: string | null; registrationNo: string | null } }) {
-  const [state, action, pending] = useActionState<TeamActionState | undefined, FormData>(updateClub, undefined);
+export function ClubForm({
+  club,
+}: {
+  club: {
+    name: string;
+    street: string;
+    zip: string;
+    city: string;
+    email: string;
+    phone: string | null;
+    registrationNo: string | null;
+  };
+}) {
+  const [state, action, pending] = useActionState<TeamActionState | undefined, FormData>(
+    updateClub,
+    undefined
+  );
   return (
     <form action={action} className="grid gap-3 sm:grid-cols-2">
-      <label className="text-sm text-slate-700 sm:col-span-2">Vereinsname<input name="name" defaultValue={club.name} className={inputCls} /></label>
-      <label className="text-sm text-slate-700 sm:col-span-2">Straße & Nr.<input name="street" defaultValue={club.street} className={inputCls} /></label>
-      <label className="text-sm text-slate-700">PLZ<input name="zip" defaultValue={club.zip} className={inputCls} /></label>
-      <label className="text-sm text-slate-700">Ort<input name="city" defaultValue={club.city} className={inputCls} /></label>
-      <label className="text-sm text-slate-700">E-Mail<input name="email" defaultValue={club.email} className={inputCls} /></label>
-      <label className="text-sm text-slate-700">Telefon<input name="phone" defaultValue={club.phone ?? ""} className={inputCls} /></label>
-      <label className="text-sm text-slate-700 sm:col-span-2">Vereinsnummer (BLSV/MSJ)<input name="registrationNo" defaultValue={club.registrationNo ?? ""} className={inputCls} /></label>
-      <div className="sm:col-span-2 flex items-center justify-between gap-3">
+      <label className="text-sm font-medium text-fg sm:col-span-2 space-y-1 block">
+        <span>Vereinsname</span>
+        <input name="name" defaultValue={club.name} className={inputClasses} />
+      </label>
+      <label className="text-sm font-medium text-fg sm:col-span-2 space-y-1 block">
+        <span>Straße &amp; Nr.</span>
+        <input name="street" defaultValue={club.street} className={inputClasses} />
+      </label>
+      <label className="text-sm font-medium text-fg space-y-1 block">
+        <span>PLZ</span>
+        <input name="zip" defaultValue={club.zip} className={inputClasses} />
+      </label>
+      <label className="text-sm font-medium text-fg space-y-1 block">
+        <span>Ort</span>
+        <input name="city" defaultValue={club.city} className={inputClasses} />
+      </label>
+      <label className="text-sm font-medium text-fg space-y-1 block">
+        <span>E-Mail</span>
+        <input name="email" defaultValue={club.email} className={inputClasses} />
+      </label>
+      <label className="text-sm font-medium text-fg space-y-1 block">
+        <span>Telefon</span>
+        <input name="phone" defaultValue={club.phone ?? ""} className={inputClasses} />
+      </label>
+      <label className="text-sm font-medium text-fg sm:col-span-2 space-y-1 block">
+        <span>Vereinsnummer (BLSV/MSJ)</span>
+        <input name="registrationNo" defaultValue={club.registrationNo ?? ""} className={inputClasses} />
+      </label>
+      <div className="sm:col-span-2 flex items-center justify-between gap-3 pt-1">
         <Msg state={state} />
-        <button disabled={pending} className="ml-auto rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 cursor-pointer">Speichern</button>
+        <button disabled={pending} className={buttonClasses("primary", "ml-auto")}>
+          {pending ? "Speichert…" : "Speichern"}
+        </button>
       </div>
     </form>
   );
@@ -44,37 +92,69 @@ export function ClubForm({ club }: { club: { name: string; street: string; zip: 
 export function InviteCodeBox({ code }: { code: string | null }) {
   const [pending, start] = useTransition();
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      <code className="rounded-xl bg-slate-900 text-white px-4 py-2 font-mono text-lg tracking-wider" data-testid="invite-code">{code ?? "—"}</code>
+    <div className="flex flex-wrap items-center gap-2">
+      <code
+        className="h-8 inline-flex items-center rounded-md border border-border bg-subtle text-fg px-3 font-mono text-sm tracking-wider"
+        data-testid="invite-code"
+      >
+        {code ?? "—"}
+      </code>
       {code && (
-        <button type="button" onClick={() => navigator.clipboard.writeText(code)} className="inline-flex items-center gap-1 text-sm text-slate-600 hover:text-slate-900 cursor-pointer">
-          <Copy className="h-4 w-4" /> Kopieren
+        <button
+          type="button"
+          onClick={() => navigator.clipboard.writeText(code)}
+          className={buttonClasses("secondary")}
+        >
+          <Copy className="size-4" strokeWidth={1.75} /> Kopieren
         </button>
       )}
-      <button type="button" disabled={pending} onClick={() => start(async () => { await regenerateInviteCode(); })} className="inline-flex items-center gap-1 text-sm text-blue-600 hover:text-blue-800 cursor-pointer disabled:opacity-50">
-        <RefreshCw className={`h-4 w-4 ${pending ? "animate-spin" : ""}`} /> {code ? "Neu erzeugen" : "Code erzeugen"}
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() =>
+          start(async () => {
+            await regenerateInviteCode();
+          })
+        }
+        className={buttonClasses("ghost")}
+      >
+        <RefreshCw className={`size-4 ${pending ? "animate-spin" : ""}`} strokeWidth={1.75} />
+        {code ? "Neu erzeugen" : "Code erzeugen"}
       </button>
     </div>
   );
 }
 
 export function NewMemberForm() {
-  const [state, action, pending] = useActionState<TeamActionState | undefined, FormData>(createTeamMember, undefined);
+  const [state, action, pending] = useActionState<TeamActionState | undefined, FormData>(
+    createTeamMember,
+    undefined
+  );
   return (
     <form action={action} className="grid gap-3 sm:grid-cols-2">
-      <label className="text-sm text-slate-700">Name<input name="name" required className={inputCls} /></label>
-      <label className="text-sm text-slate-700">E-Mail<input name="email" type="email" required className={inputCls} /></label>
-      <label className="text-sm text-slate-700">Rolle
-        <select name="role" className={inputCls} defaultValue="TRAINER">
+      <label className="text-sm font-medium text-fg space-y-1 block">
+        <span>Name</span>
+        <input name="name" required className={inputClasses} />
+      </label>
+      <label className="text-sm font-medium text-fg space-y-1 block">
+        <span>E-Mail</span>
+        <input name="email" type="email" required className={inputClasses} />
+      </label>
+      <label className="text-sm font-medium text-fg space-y-1 block">
+        <span>Rolle</span>
+        <select name="role" className={`${selectClasses} w-full`} defaultValue="TRAINER">
           <option value="TRAINER">Übungsleiter/in</option>
           <option value="CLUB_ADMIN">Vereins-Admin</option>
         </select>
       </label>
-      <label className="text-sm text-slate-700">Startpasswort<input name="password" type="text" minLength={8} required className={inputCls} /></label>
-      <div className="sm:col-span-2 flex items-center justify-between gap-3">
+      <label className="text-sm font-medium text-fg space-y-1 block">
+        <span>Startpasswort</span>
+        <input name="password" type="text" minLength={8} required className={inputClasses} />
+      </label>
+      <div className="sm:col-span-2 flex items-center justify-between gap-3 pt-1">
         <Msg state={state} />
-        <button disabled={pending} className="ml-auto inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 cursor-pointer">
-          <UserPlus className="h-4 w-4" /> Zugang anlegen
+        <button disabled={pending} className={buttonClasses("secondary", "ml-auto")}>
+          <UserPlus className="size-4" strokeWidth={1.75} /> Zugang anlegen
         </button>
       </div>
     </form>
@@ -84,24 +164,47 @@ export function NewMemberForm() {
 export function ToggleUserButton({ userId, active }: { userId: string; active: boolean }) {
   const [pending, start] = useTransition();
   return (
-    <button type="button" disabled={pending} onClick={() => start(async () => { await setUserActive(userId, !active); })} className="text-xs font-medium text-slate-500 hover:text-slate-900 cursor-pointer disabled:opacity-50">
+    <button
+      type="button"
+      disabled={pending}
+      onClick={() =>
+        start(async () => {
+          await setUserActive(userId, !active);
+        })
+      }
+      className={buttonClasses("ghost", "text-xs")}
+    >
       {active ? "Deaktivieren" : "Aktivieren"}
     </button>
   );
 }
 
 export function ProfileForm({ name }: { name: string }) {
-  const [state, action, pending] = useActionState<TeamActionState | undefined, FormData>(updateProfile, undefined);
+  const [state, action, pending] = useActionState<TeamActionState | undefined, FormData>(
+    updateProfile,
+    undefined
+  );
   return (
-    <form action={action} className="space-y-3">
-      <label className="block text-sm text-slate-700">Name<input name="name" defaultValue={name} className={inputCls} /></label>
+    <form action={action} className="space-y-4">
+      <label className="block text-sm font-medium text-fg space-y-1">
+        <span>Name</span>
+        <input name="name" defaultValue={name} className={inputClasses} />
+      </label>
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="text-sm text-slate-700">Aktuelles Passwort<input name="currentPassword" type="password" className={inputCls} /></label>
-        <label className="text-sm text-slate-700">Neues Passwort<input name="newPassword" type="password" className={inputCls} /></label>
+        <label className="text-sm font-medium text-fg space-y-1 block">
+          <span>Aktuelles Passwort</span>
+          <input name="currentPassword" type="password" className={inputClasses} />
+        </label>
+        <label className="text-sm font-medium text-fg space-y-1 block">
+          <span>Neues Passwort</span>
+          <input name="newPassword" type="password" className={inputClasses} />
+        </label>
       </div>
       <div className="flex items-center justify-between gap-3">
         <Msg state={state} />
-        <button disabled={pending} className="ml-auto rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 cursor-pointer">Speichern</button>
+        <button disabled={pending} className={buttonClasses("primary", "ml-auto")}>
+          {pending ? "Speichert…" : "Speichern"}
+        </button>
       </div>
     </form>
   );

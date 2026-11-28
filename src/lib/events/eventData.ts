@@ -38,10 +38,15 @@ const LICENSE_FOR_RATIO = new Set(["JULEICA", "UEBUNGSLEITER_C", "TRAINER_B", "T
 export interface EventPerson extends CompliancePerson {
   firstName: string;
   lastName: string;
+  email: string | null;
+  firstAttendanceId: string;
+  firstDate: string;
+  totalSubsidyRate: number;
   juleicaNumber: string | null;
   /** erste vorhandene verschlüsselte Unterschrift (für PDF) */
   signatureCipher: string | null;
   signatureHashPreview: string | null;
+  signedAt: string | null;
 }
 
 export async function loadEventBundle(eventId: string, clubId: string) {
@@ -56,7 +61,7 @@ export async function loadEventBundle(eventId: string, clubId: string) {
     .where({ eventId })
     .include("participant", (p) =>
       p
-        .select("id", "firstName", "lastName", "dateOfBirth", "street", "zip", "city")
+        .select("id", "firstName", "lastName", "dateOfBirth", "street", "zip", "city", "email")
         .include("licenses", (l) => l.select("type", "licenseNumber", "isActive", "expiresAt"))
         .include("consent", (c) => c.select("status"))
     )
@@ -86,6 +91,10 @@ export async function loadEventBundle(eventId: string, clubId: string) {
         participantId: p.id,
         firstName: p.firstName,
         lastName: p.lastName,
+        email: p.email ?? null,
+        firstAttendanceId: a.id,
+        firstDate: toIsoDate(a.date),
+        totalSubsidyRate: 0,
         name: `${p.firstName} ${p.lastName}`,
         role: a.participantType as "PARTICIPANT" | "SUPERVISOR",
         age: ageAt(new Date(`${toIsoDate(p.dateOfBirth)}T00:00:00Z`), start),
@@ -99,10 +108,14 @@ export async function loadEventBundle(eventId: string, clubId: string) {
         signedEntries: 0,
         signatureCipher: null,
         signatureHashPreview: null,
+        signedAt: null,
       };
       people.set(key, person);
     }
     person.entries += 1;
+    if (a.subsidyEligible) {
+      person.totalSubsidyRate += Number(a.subsidyRate);
+    }
     if (a.signature) {
       person.signedEntries += 1;
       if (!person.signatureCipher && a.signature.imageCipher) {
@@ -110,6 +123,10 @@ export async function loadEventBundle(eventId: string, clubId: string) {
       }
       if (!person.signatureHashPreview) {
         person.signatureHashPreview = a.signature.signatureHash.substring(0, 8).toUpperCase();
+        person.signedAt =
+          a.signature.signedAt instanceof Date
+            ? a.signature.signedAt.toISOString()
+            : String(a.signature.signedAt);
       }
     }
   }
@@ -134,7 +151,8 @@ export async function loadEventBundle(eventId: string, clubId: string) {
     for (const a of attendances) {
       if (a.participantType !== "PARTICIPANT" || !a.subsidyEligible) continue;
       expected += Number(a.subsidyRate);
-      if (a.signature && eligibleSet.has(a.participantId)) secured += Number(a.subsidyRate);
+      // Bei zusammengefassten mehrtägigen Events genügt eine Unterschrift pro Person
+      if (eligibleSet.has(a.participantId)) secured += Number(a.subsidyRate);
     }
   } else {
     const nights = Math.min(ev.overnightCount ?? 0, program.limits.maxOvernights);

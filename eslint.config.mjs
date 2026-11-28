@@ -9,12 +9,20 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
+    ".open-next/**",
+    ".wrangler/**",
     "out/**",
     "build/**",
     "next-env.d.ts",
-    // Von Prisma generierte Contract-Typen
+    "cloudflare-env.d.ts",
+    // Von Prisma generierte Contract-Typen & gesyncte Skill-Ordner
     "src/prisma/contract.d.ts",
+    "src/generated/**",
     "migrations/**",
+    ".agents/**",
+    ".claude/**",
+    ".cursor/**",
+    ".devin/**",
   ]),
 ]);
 

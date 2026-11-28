@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Download, ShieldCheck, Trash2 } from "lucide-react";
 import { deleteParticipantData } from "@/actions/participant.actions";
+import { buttonClasses, panelClasses } from "@/components/ui/primitives";
 
 export function PrivacyPanel({ participantId, name }: { participantId: string; name: string }) {
   const router = useRouter();
@@ -13,26 +14,26 @@ export function PrivacyPanel({ participantId, name }: { participantId: string; n
   const [confirm, setConfirm] = useState(false);
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
-      <h2 className="font-semibold text-slate-900 flex items-center gap-2">
-        <ShieldCheck className="h-5 w-5 text-blue-600" />
+    <div className={`${panelClasses} p-6 space-y-4`}>
+      <h2 className="text-sm font-semibold text-fg flex items-center gap-2">
+        <ShieldCheck className="size-4 text-muted" strokeWidth={1.75} />
         Datenschutz (DSGVO)
       </h2>
       <div className="flex flex-wrap gap-2">
         <a
           href={`/api/participants/${participantId}/export`}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          className={buttonClasses("secondary")}
         >
-          <Download className="h-4 w-4" />
+          <Download className="size-4" strokeWidth={1.75} />
           Datenauskunft (Art. 15/20)
         </a>
         {!confirm ? (
           <button
             type="button"
             onClick={() => setConfirm(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50 cursor-pointer"
+            className={buttonClasses("destructive")}
           >
-            <Trash2 className="h-4 w-4" />
+            <Trash2 className="size-4" strokeWidth={1.75} />
             Daten löschen (Art. 17)
           </button>
         ) : (
@@ -46,15 +47,19 @@ export function PrivacyPanel({ participantId, name }: { participantId: string; n
                 else router.push("/participants");
               })
             }
-            className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 cursor-pointer disabled:opacity-50"
+            className={buttonClasses("destructive", "border-danger bg-danger/10 hover:bg-danger/20")}
           >
-            <Trash2 className="h-4 w-4" />
+            <Trash2 className="size-4" strokeWidth={1.75} />
             {name} endgültig löschen?
           </button>
         )}
       </div>
-      {error && <p className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-xl px-3 py-2">{error}</p>}
-      <p className="text-xs text-slate-500">
+      {error && (
+        <p className="text-sm text-danger bg-danger/10 border border-danger/25 rounded-md px-3 py-2">
+          {error}
+        </p>
+      )}
+      <p className="text-xs text-muted">
         Personen in bereits eingereichten Anträgen unterliegen der Aufbewahrungspflicht und werden
         erst nach Fristablauf gelöscht.
       </p>

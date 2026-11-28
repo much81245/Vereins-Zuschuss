@@ -15,6 +15,7 @@ const PROTECTED_PREFIXES = [
 
 export const authConfig = {
   secret: process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET,
+  trustHost: process.env.AUTH_TRUST_HOST !== "false",
   pages: {
     signIn: "/login",
   },

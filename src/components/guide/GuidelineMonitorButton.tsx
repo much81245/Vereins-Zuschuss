@@ -4,6 +4,7 @@
 import { useState, useTransition } from "react";
 import { RefreshCw } from "lucide-react";
 import { checkGuidelines } from "@/actions/guideline.actions";
+import { buttonClasses } from "@/components/ui/primitives";
 
 export function GuidelineMonitorButton() {
   const [pending, start] = useTransition();
@@ -20,16 +21,18 @@ export function GuidelineMonitorButton() {
             else {
               const changed = res.results?.filter((r) => r.status === "changed").length ?? 0;
               const errors = res.results?.filter((r) => r.status === "error").length ?? 0;
-              setInfo(`${res.results?.length ?? 0} Quellen geprüft · ${changed} geändert · ${errors} nicht erreichbar`);
+              setInfo(
+                `${res.results?.length ?? 0} Quellen geprüft · ${changed} geändert · ${errors} nicht erreichbar`
+              );
             }
           })
         }
-        className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
+        className={buttonClasses("primary")}
       >
-        <RefreshCw className={`h-4 w-4 ${pending ? "animate-spin" : ""}`} />
+        <RefreshCw className={`size-4 ${pending ? "animate-spin" : ""}`} strokeWidth={1.75} />
         {pending ? "Quellen werden geprüft…" : "Jetzt auf Änderungen prüfen"}
       </button>
-      {info && <span className="text-xs text-slate-600">{info}</span>}
+      {info && <span className="text-xs text-muted tabular-nums">{info}</span>}
     </div>
   );
 }

@@ -1,19 +1,65 @@
 @import "tailwindcss";
 
-:root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
+@theme inline {
+  --font-sans: var(--font-geist-sans), "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), "Geist Mono", ui-monospace, monospace;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+@theme {
+  /* Neutral (leicht warm, kein reines Grau) */
+  --color-bg: #fafaf9;
+  --color-surface: #ffffff;
+  --color-subtle: #f4f4f2;
+  --color-border: #e7e5e2;
+  --color-border-strong: #d6d3cf;
+  --color-fg: #1c1b1a;
+  --color-muted: #6b6864;
+  --color-faint: #a19d98;
+
+  /* Akzent (eine Farbe, gedeckt) */
+  --color-accent: #2f5d50;
+  --color-accent-hover: #264c42;
+  --color-accent-soft: #e8efec;
+  --color-accent-fg: #ffffff;
+
+  /* Status – nur für Status, nie zur Deko */
+  --color-success: #2e7d4f;
+  --color-warning: #b26b00;
+  --color-danger: #c0392b;
+  --color-info: #2f5f8a;
+
+  /* Radius */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+}
+
+:root {
+  color-scheme: light;
+}
+
+.dark {
+  color-scheme: dark;
+  --color-bg: #121211;
+  --color-surface: #1a1918;
+  --color-subtle: #222120;
+  --color-border: #2c2b29;
+  --color-border-strong: #3a3836;
+  --color-fg: #ecebe9;
+  --color-muted: #9c9893;
+  --color-faint: #6b6864;
+  --color-accent: #6fa894;
+  --color-accent-hover: #82b8a5;
+  --color-accent-soft: #1f2c28;
+  --color-accent-fg: #0f1412;
+  --color-success: #4ea772;
+  --color-warning: #d98a1f;
+  --color-danger: #e05a4d;
+  --color-info: #5b92c4;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  background-color: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
 }

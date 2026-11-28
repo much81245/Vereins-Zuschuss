@@ -56,6 +56,8 @@ function residenceMatches(program: FundingProgram, zip: string): boolean {
   return isBavarianZip(zip);
 }
 
+const STATUS_ORDER: Record<CheckStatus, number> = { ok: 0, warn: 1, error: 2 };
+
 export function evaluateCompliance(input: ComplianceInput): ComplianceResult {
   const program = getProgram(input.fundingBody);
   const L = program.limits;
@@ -165,15 +167,15 @@ export function evaluateCompliance(input: ComplianceInput): ComplianceResult {
             .join(", ")}${missingConsent.length > 6 ? " …" : ""}`,
   });
 
-  // 8. Unterschriften
-  const totalEntries = input.people.reduce((s, p) => s + p.entries, 0);
-  const signed = input.people.reduce((s, p) => s + p.signedEntries, 0);
+  // 8. Unterschriften (eine Unterschrift pro Person genügt auch bei mehrtägigen Maßnahmen)
+  const totalPeople = input.people.length;
+  const signedPeople = input.people.filter((p) => p.signedEntries > 0).length;
   const unsignedPeople = input.people.filter((p) => p.signedEntries === 0);
   checks.push({
     id: "signatures",
     label: "Eigenhändige Unterschriften",
-    status: totalEntries > 0 && signed === totalEntries ? "ok" : unsignedPeople.length > 0 ? "error" : "warn",
-    detail: `${signed} von ${totalEntries} Einträgen unterschrieben.${
+    status: totalPeople > 0 && unsignedPeople.length === 0 ? "ok" : "error",
+    detail: `${signedPeople} von ${totalPeople} Personen unterschrieben.${
       unsignedPeople.length > 0
         ? ` Ohne Unterschrift (keine Förderung!): ${unsignedPeople
             .slice(0, 6)
@@ -200,6 +202,9 @@ export function evaluateCompliance(input: ComplianceInput): ComplianceResult {
         : `Maßnahme läuft noch – Einreichung nach Ende bis ${input.submissionDeadline}.`,
     });
   }
+
+  // Sortierung: Grün (ok) → Orange (warn) → Rot (error)
+  checks.sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
 
   const errors = checks.filter((c) => c.status === "error").length;
   const warnings = checks.filter((c) => c.status === "warn").length;

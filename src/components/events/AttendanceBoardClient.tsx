@@ -1,7 +1,8 @@
 // src/components/events/AttendanceBoardClient.tsx
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Search,
@@ -16,20 +17,32 @@ import {
   ShieldCheck,
   Plus,
   PlayCircle,
+  Mail,
+  Copy,
+  Check,
 } from "lucide-react";
-import { addAttendanceBulk, removeAttendanceEntry } from "@/actions/event.actions";
+import { addAttendanceBulk, removeAttendancePerson } from "@/actions/event.actions";
+import { sendAllSignatureLinks, sendSignatureLink } from "@/actions/signature.actions";
 import { SignatureCanvas } from "@/components/signature/SignatureCanvas";
 import { ImportWizard } from "@/components/import/ImportWizard";
+import {
+  badgeClasses,
+  buttonClasses,
+  cn,
+  inputClasses,
+  panelClasses,
+} from "@/components/ui/primitives";
 
-export interface AttendanceRowItem {
-  id: string;
+export interface EventPersonRow {
+  attendanceId: string;
   participantId: string;
   firstName: string;
   lastName: string;
+  email: string | null;
   participantType: "PARTICIPANT" | "SUPERVISOR";
-  date: string;
-  isPresent: boolean;
-  subsidyRate: string;
+  firstDate: string;
+  daysCount: number;
+  totalSubsidyRate: number;
   subsidyEligible: boolean;
   signatureHashPreview: string | null;
   signedAt: string | null;
@@ -42,6 +55,7 @@ export interface PoolPerson {
   age: number;
   zip: string;
   city: string;
+  hasEmail: boolean;
   hasLicense: boolean;
   consentMissing: boolean;
 }
@@ -49,43 +63,53 @@ export interface PoolPerson {
 type Role = "PARTICIPANT" | "SUPERVISOR";
 const DND_TYPE = "application/x-zuschuss-participants";
 
-function formatDay(iso: string) {
-  const d = new Date(`${iso}T12:00:00Z`);
-  return d.toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" });
-}
-
 export function AttendanceBoardClient({
   eventId,
   days,
-  defaultDate,
   isLocked,
   rows,
   pool,
 }: {
   eventId: string;
   days: string[];
-  defaultDate: string;
   isLocked: boolean;
-  rows: AttendanceRowItem[];
+  rows: EventPersonRow[];
   pool: PoolPerson[];
 }) {
   const router = useRouter();
-  const [selectedDate, setSelectedDate] = useState(defaultDate);
-  const [allDays, setAllDays] = useState(days.length > 1);
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState<{ type: "ok" | "err"; msg: string } | null>(null);
+  const [feedback, setFeedback] = useState<{
+    type: "ok" | "warn" | "err";
+    msg: string;
+  } | null>(null);
   const [dropTarget, setDropTarget] = useState<Role | null>(null);
   const [showImport, setShowImport] = useState(false);
-  const [signQueue, setSignQueue] = useState<AttendanceRowItem[]>([]);
+  const [signQueue, setSignQueue] = useState<EventPersonRow[]>([]);
+  const [generatedLinks, setGeneratedLinks] = useState<Record<string, string>>({});
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  const dayRows = rows.filter((r) => r.date === selectedDate);
-  const onDay = new Set(dayRows.map((r) => r.participantId));
+  useEffect(() => {
+    if (!showImport && signQueue.length === 0) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        if (showImport) setShowImport(false);
+        if (signQueue.length > 0) {
+          setSignQueue([]);
+          router.refresh();
+        }
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showImport, signQueue.length, router]);
+
+  const inEvent = new Set(rows.map((r) => r.participantId));
   const q = query.trim().toLowerCase();
   const filteredPool = pool.filter(
     (p) =>
-      !onDay.has(p.id) &&
+      !inEvent.has(p.id) &&
       (!q || `${p.firstName} ${p.lastName} ${p.city} ${p.zip}`.toLowerCase().includes(q))
   );
 
@@ -97,7 +121,7 @@ export function AttendanceBoardClient({
       eventId,
       participantIds: ids,
       participantType: role,
-      date: allDays ? "ALL" : selectedDate,
+      date: "ALL",
     });
     setBusy(false);
     if (res.error && !res.added) {
@@ -105,21 +129,77 @@ export function AttendanceBoardClient({
     } else {
       setFeedback({
         type: "ok",
-        msg: `${res.added} Eintrag/Einträge hinzugefügt${allDays ? " (alle Tage)" : ""}${
-          res.skipped ? ` · ${res.skipped} bereits vorhanden` : ""
-        }.`,
+        msg: `${ids.length} Person(en) in die Maßnahme übernommen.${
+          res.skipped ? ` (${res.skipped} bereits eingetragen)` : ""
+        }`,
       });
       setPicked(new Set());
       router.refresh();
     }
   }
 
-  async function handleRemove(attendanceId: string) {
+  async function handleRemove(participantId: string) {
     setBusy(true);
-    const res = await removeAttendanceEntry(eventId, attendanceId);
+    const res = await removeAttendancePerson(eventId, participantId);
     setBusy(false);
     if (res.error) setFeedback({ type: "err", msg: res.error });
     else router.refresh();
+  }
+
+  async function handleSendOne(row: EventPersonRow) {
+    setBusy(true);
+    setFeedback(null);
+    const res = await sendSignatureLink(eventId, row.participantId);
+    setBusy(false);
+    if (res.error || !res.success) {
+      setFeedback({ type: "err", msg: res.error ?? "Link konnte nicht erzeugt werden." });
+      return;
+    }
+    if (res.signUrl) {
+      setGeneratedLinks((prev) => ({ ...prev, [row.participantId]: res.signUrl! }));
+    }
+    setFeedback({
+      type: res.sent ? "ok" : "warn",
+      msg: res.sent
+        ? `Einmal-Link an ${res.email} versendet.`
+        : `Keine E-Mail versendet (${res.info}). Link unten zum Kopieren erzeugt.`,
+    });
+  }
+
+  async function handleSendAll() {
+    setBusy(true);
+    setFeedback(null);
+    const res = await sendAllSignatureLinks(eventId);
+    setBusy(false);
+    if (res.error) {
+      setFeedback({ type: "err", msg: res.error });
+      return;
+    }
+    if (res.links.length > 0) {
+      setGeneratedLinks((prev) => {
+        const next = { ...prev };
+        for (const l of res.links) next[l.participantId] = l.signUrl;
+        return next;
+      });
+    }
+    const sentMail = res.links.filter((l) => l.sent).length;
+    setFeedback({
+      type: sentMail > 0 ? "ok" : "warn",
+      msg:
+        sentMail > 0
+          ? `${sentMail} Unterschriften-Link(s) per E-Mail versendet${
+              res.skippedNoEmail ? ` (${res.skippedNoEmail} ohne E-Mail)` : ""
+            }.`
+          : `Keine E-Mail versendet: E-Mail-Versand (RESEND_API_KEY oder SMTP_*) ist in .env nicht konfiguriert. ${res.links.length} Einmal-Link(s) wurden unten zum Kopieren erzeugt${
+              res.skippedNoEmail ? ` (${res.skippedNoEmail} ohne E-Mail)` : ""
+            }.`,
+    });
+  }
+
+  async function copyLink(participantId: string, url: string) {
+    await navigator.clipboard.writeText(url);
+    setCopiedId(participantId);
+    setTimeout(() => setCopiedId((curr) => (curr === participantId ? null : curr)), 1500);
   }
 
   function onDragStartPerson(e: React.DragEvent, id: string) {
@@ -146,77 +226,50 @@ export function AttendanceBoardClient({
     }
   }
 
-  const unsignedToday = dayRows.filter((r) => !r.signatureHashPreview);
+  const unsignedRows = rows.filter((r) => !r.signatureHashPreview);
+  const unsignedWithEmail = unsignedRows.filter((r) => Boolean(r.email));
 
   return (
     <div className="space-y-4">
-      {/* Tagesauswahl */}
-      <div className="flex flex-wrap items-center gap-2">
-        {days.map((d) => {
-          const count = rows.filter((r) => r.date === d).length;
-          const signed = rows.filter((r) => r.date === d && r.signatureHashPreview).length;
-          return (
-            <button
-              key={d}
-              type="button"
-              onClick={() => setSelectedDate(d)}
-              className={`rounded-xl border px-3 py-2 text-xs font-medium cursor-pointer transition-colors ${
-                d === selectedDate
-                  ? "border-blue-600 bg-blue-600 text-white"
-                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-              }`}
-            >
-              {formatDay(d)}
-              <span className={`ml-1.5 ${d === selectedDate ? "text-blue-100" : "text-slate-400"}`}>
-                {signed}/{count}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
       <div className="grid gap-4 lg:grid-cols-12 items-start">
         {/* Stammdaten-Pool */}
         {!isLocked && (
-          <aside className="lg:col-span-4 lg:sticky lg:top-20 rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-            <div className="p-4 border-b border-slate-200 space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="font-semibold text-slate-900 flex items-center gap-2">
-                  <Users className="h-4 w-4 text-blue-600" />
-                  Stammdaten
+          <aside className={`lg:col-span-4 lg:sticky lg:top-20 ${panelClasses} overflow-hidden`}>
+            <div className="p-4 border-b border-border space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-fg flex items-center gap-2">
+                  <Users className="size-4 text-muted" strokeWidth={1.75} />
+                  Mitglieder (Stammdaten)
                 </h2>
                 <button
                   type="button"
                   onClick={() => setShowImport(true)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  className={buttonClasses("secondary", "text-xs")}
                 >
-                  <UploadCloud className="h-3.5 w-3.5" />
-                  Liste importieren
+                  <UploadCloud className="size-4" strokeWidth={1.75} />
+                  Importieren
                 </button>
               </div>
               <div className="relative">
-                <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search
+                  className="size-4 text-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  strokeWidth={1.75}
+                />
                 <input
                   type="search"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Name, Ort oder PLZ…"
-                  className="w-full rounded-xl border border-slate-300 bg-slate-50 pl-9 pr-3 py-2 text-sm text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none"
+                  className={`${inputClasses} pl-8`}
                 />
               </div>
-              <label className="flex items-center gap-2 text-xs text-slate-600">
-                <input type="checkbox" checked={allDays} onChange={(e) => setAllDays(e.target.checked)} />
-                Für alle {days.length} Tage eintragen
-              </label>
-              <p className="text-[11px] text-slate-500">
-                Personen per <strong>Drag &amp; Drop</strong> in die Liste ziehen (Mehrfachauswahl per
-                Häkchen) oder mit + hinzufügen.
-              </p>
             </div>
-            <ul className="divide-y divide-slate-100 max-h-[55vh] overflow-y-auto" data-testid="pool-list">
+            <ul className="divide-y divide-border max-h-[55vh] overflow-y-auto" data-testid="pool-list">
               {filteredPool.length === 0 && (
-                <li className="p-4 text-xs text-slate-500 text-center">
-                  {pool.length === 0 ? "Noch keine Stammdaten – Liste importieren." : "Alle passenden Personen sind eingetragen."}
+                <li className="p-4 text-xs text-muted">
+                  {pool.length === 0
+                    ? "Noch keine Mitglieder – Liste importieren."
+                    : "Alle passenden Personen sind bereits eingetragen."}
                 </li>
               )}
               {filteredPool.map((p) => (
@@ -225,13 +278,15 @@ export function AttendanceBoardClient({
                   draggable
                   onDragStart={(e) => onDragStartPerson(e, p.id)}
                   data-testid={`pool-${p.lastName}`}
-                  className={`flex items-center gap-2 px-3 py-2 cursor-grab active:cursor-grabbing hover:bg-slate-50 ${
-                    picked.has(p.id) ? "bg-blue-50" : ""
-                  }`}
+                  className={cn(
+                    "flex items-center gap-2 px-3 py-2 cursor-grab active:cursor-grabbing hover:bg-subtle transition-colors duration-150",
+                    picked.has(p.id) && "bg-accent-soft"
+                  )}
                 >
-                  <GripVertical className="h-4 w-4 text-slate-300 shrink-0" />
+                  <GripVertical className="size-4 text-faint shrink-0" strokeWidth={1.75} />
                   <input
                     type="checkbox"
+                    className="accent-accent"
                     checked={picked.has(p.id)}
                     onChange={(e) =>
                       setPicked((prev) => {
@@ -243,34 +298,43 @@ export function AttendanceBoardClient({
                     }
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-slate-900 truncate">
+                    <p className="text-sm font-medium text-fg truncate">
                       {p.lastName}, {p.firstName}
-                      {p.hasLicense && <Award className="inline h-3.5 w-3.5 text-purple-600 ml-1" />}
+                      {p.hasLicense && (
+                        <Award
+                          className="inline size-3.5 text-muted ml-1"
+                          strokeWidth={1.75}
+                        />
+                      )}
                     </p>
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-xs text-muted tabular-nums">
                       {p.age} J. · {p.zip} {p.city}
-                      {p.consentMissing && <span className="text-amber-700"> · Einwilligung offen</span>}
+                      {p.consentMissing && (
+                        <span className="text-warning"> · Einwilligung offen</span>
+                      )}
                     </p>
                   </div>
                   <button
                     type="button"
                     disabled={busy}
-                    title="Als Teilnehmer/in hinzufügen"
-                    onClick={() => add([p.id], p.hasLicense && p.age >= 16 ? "SUPERVISOR" : "PARTICIPANT")}
-                    className="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50 cursor-pointer disabled:opacity-40"
+                    title="Zur Maßnahme hinzufügen"
+                    onClick={() =>
+                      add([p.id], p.hasLicense && p.age >= 16 ? "SUPERVISOR" : "PARTICIPANT")
+                    }
+                    className={buttonClasses("ghost")}
                   >
-                    <Plus className="h-4 w-4" />
+                    <Plus className="size-4" strokeWidth={1.75} />
                   </button>
                 </li>
               ))}
             </ul>
             {picked.size > 0 && (
-              <div className="p-3 border-t border-slate-200 flex gap-2">
+              <div className="p-3 border-t border-border flex gap-2">
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() => add(Array.from(picked), "PARTICIPANT")}
-                  className="flex-1 rounded-lg bg-blue-600 px-2 py-2 text-xs font-semibold text-white cursor-pointer"
+                  className={buttonClasses("secondary", "flex-1 text-xs")}
                 >
                   {picked.size} als Teilnehmende
                 </button>
@@ -278,7 +342,7 @@ export function AttendanceBoardClient({
                   type="button"
                   disabled={busy}
                   onClick={() => add(Array.from(picked), "SUPERVISOR")}
-                  className="flex-1 rounded-lg bg-purple-600 px-2 py-2 text-xs font-semibold text-white cursor-pointer"
+                  className={buttonClasses("secondary", "flex-1 text-xs")}
                 >
                   als Betreuende
                 </button>
@@ -287,40 +351,61 @@ export function AttendanceBoardClient({
           </aside>
         )}
 
-        {/* Tagesliste mit Drop-Zonen */}
+        {/* Zusammengefasste Teilnehmerliste mit Drop-Zonen */}
         <section className={`${isLocked ? "lg:col-span-12" : "lg:col-span-8"} space-y-4`}>
           {feedback && (
             <p
-              className={`text-sm px-3 py-2 rounded-xl border ${
+              className={cn(
+                "text-sm px-3 py-2 rounded-md border",
                 feedback.type === "ok"
-                  ? "text-green-800 bg-green-50 border-green-200"
-                  : "text-red-700 bg-red-50 border-red-200"
-              }`}
+                  ? "text-success bg-success/10 border-success/25"
+                  : feedback.type === "warn"
+                  ? "text-warning bg-warning/10 border-warning/25"
+                  : "text-danger bg-danger/10 border-danger/25"
+              )}
             >
               {feedback.msg}
             </p>
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-semibold text-slate-900">
-              Tagesliste {formatDay(selectedDate)} — {dayRows.length} Personen
-            </h3>
-            {unsignedToday.length > 0 && (
-              <button
-                type="button"
-                disabled={isLocked}
-                onClick={() => setSignQueue(unsignedToday)}
-                data-testid="start-sign-round"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer disabled:opacity-40"
-              >
-                <PlayCircle className="h-4 w-4" />
-                Unterschriften-Runde starten ({unsignedToday.length})
-              </button>
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-semibold text-fg tabular-nums">
+                Teilnehmerliste ({rows.length})
+              </h3>
+              {days.length > 1 && (
+                <span className={badgeClasses("neutral", "tabular-nums")}>
+                  {days.length} Tage
+                </span>
+              )}
+            </div>
+            {unsignedRows.length > 0 && !isLocked && (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={busy || unsignedWithEmail.length === 0}
+                  onClick={handleSendAll}
+                  className={buttonClasses("secondary", "text-xs")}
+                >
+                  <Mail className="size-4" strokeWidth={1.75} />
+                  Links per E-Mail senden ({unsignedWithEmail.length})
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setSignQueue(unsignedRows)}
+                  data-testid="start-sign-round"
+                  className={buttonClasses("secondary", "text-xs")}
+                >
+                  <PlayCircle className="size-4" strokeWidth={1.75} />
+                  Auf Gerät unterschreiben ({unsignedRows.length})
+                </button>
+              </div>
             )}
           </div>
 
           {(["SUPERVISOR", "PARTICIPANT"] as Role[]).map((role) => {
-            const list = dayRows.filter((r) => r.participantType === role);
+            const list = rows.filter((r) => r.participantType === role);
             return (
               <div
                 key={role}
@@ -333,68 +418,130 @@ export function AttendanceBoardClient({
                 onDragLeave={() => setDropTarget(null)}
                 onDrop={(e) => onDropZone(e, role)}
                 data-testid={`dropzone-${role}`}
-                className={`rounded-2xl border bg-white shadow-sm overflow-hidden transition-colors ${
-                  dropTarget === role ? "border-blue-600 ring-2 ring-blue-200 bg-blue-50/40" : "border-slate-200"
-                }`}
+                className={cn(
+                  panelClasses,
+                  "overflow-hidden transition-colors duration-150",
+                  dropTarget === role && "border-accent ring-2 ring-accent/20 bg-accent-soft/40"
+                )}
               >
-                <div className="px-5 py-3 border-b border-slate-200 flex items-center justify-between">
-                  <span className="text-sm font-semibold text-slate-800">
-                    {role === "SUPERVISOR" ? "Betreuende / Übungsleitende" : "Teilnehmende"} ({list.length})
+                <div className="px-4 py-3 border-b border-border flex items-center justify-between">
+                  <span className="text-sm font-semibold text-fg tabular-nums">
+                    {role === "SUPERVISOR" ? "Betreuende / Übungsleitende" : "Teilnehmende"} (
+                    {list.length})
                   </span>
-                  {!isLocked && <span className="text-[11px] text-slate-400">Hierher ziehen ↓</span>}
                 </div>
                 {list.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-slate-500">
-                    {isLocked ? "Keine Einträge." : "Personen aus den Stammdaten oder eine Excel/PDF-Datei hierher ziehen."}
+                  <div className="p-6 text-xs text-muted">
+                    {isLocked
+                      ? "Keine Einträge."
+                      : "Mitglieder aus den Stammdaten oder eine Excel/PDF-Datei hierher ziehen."}
                   </div>
                 ) : (
-                  <ul className="divide-y divide-slate-100">
-                    {list.map((row) => (
-                      <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
-                        <div>
-                          <span className="font-medium text-slate-900">
-                            {row.lastName}, {row.firstName}
-                          </span>
-                          <p className="text-xs text-slate-500 mt-0.5">
-                            {row.subsidyEligible
-                              ? `Förderfähig (${row.subsidyRate.replace(".", ",")} €)`
-                              : row.participantType === "SUPERVISOR"
-                              ? "Zählt für Betreuungsschlüssel"
-                              : "Nicht förderfähig (Alter)"}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          {row.signatureHashPreview ? (
-                            <span className="inline-flex items-center gap-1.5 rounded-xl bg-green-50 border border-green-200 px-3 py-1.5 text-xs font-medium text-green-800">
-                              <CheckCircle2 className="h-4 w-4 text-green-600" />
-                              Unterschrieben
-                            </span>
-                          ) : (
-                            <>
+                  <ul className="divide-y divide-border">
+                    {list.map((row) => {
+                      const signUrl = generatedLinks[row.participantId];
+                      return (
+                        <li
+                          key={row.participantId}
+                          className="px-4 py-3 space-y-2 hover:bg-subtle transition-colors duration-150"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                              <span className="text-sm font-medium text-fg">
+                                {row.lastName}, {row.firstName}
+                              </span>
+                              <p className="text-xs text-muted mt-0.5 tabular-nums">
+                                {row.subsidyEligible
+                                  ? `Förderfähig (${row.totalSubsidyRate
+                                      .toFixed(2)
+                                      .replace(".", ",")} €)`
+                                  : row.participantType === "SUPERVISOR"
+                                  ? "Zählt für Betreuungsschlüssel"
+                                  : "Nicht förderfähig (Alter)"}
+                                {row.email ? ` · ${row.email}` : ""}
+                              </p>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              {row.signatureHashPreview ? (
+                                <span className={badgeClasses("success")}>
+                                  <CheckCircle2 className="size-3.5" strokeWidth={1.75} />
+                                  Unterschrieben
+                                </span>
+                              ) : (
+                                <>
+                                  {row.email ? (
+                                    <button
+                                      type="button"
+                                      disabled={isLocked || busy}
+                                      onClick={() => handleSendOne(row)}
+                                      className={buttonClasses("secondary", "text-xs")}
+                                    >
+                                      <Mail className="size-4" strokeWidth={1.75} />
+                                      Link senden
+                                    </button>
+                                  ) : (
+                                    <Link
+                                      href={`/participants/${row.participantId}`}
+                                      className="text-xs text-warning hover:underline px-2"
+                                    >
+                                      Keine E-Mail hinterlegt
+                                    </Link>
+                                  )}
+                                  <button
+                                    type="button"
+                                    disabled={isLocked || busy}
+                                    onClick={() => setSignQueue([row])}
+                                    className={buttonClasses("secondary", "text-xs")}
+                                  >
+                                    <PenLine className="size-4" strokeWidth={1.75} />
+                                    Auf Gerät
+                                  </button>
+                                  {!isLocked && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemove(row.participantId)}
+                                      title="Aus Maßnahme entfernen"
+                                      className={buttonClasses("ghost", "hover:text-danger hover:bg-danger/10")}
+                                    >
+                                      <Trash2 className="size-4" strokeWidth={1.75} />
+                                    </button>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          </div>
+
+                          {!row.signatureHashPreview && signUrl && (
+                            <div className="flex items-center justify-between gap-2 rounded-md bg-subtle border border-border px-3 py-1.5 text-xs">
+                              <a
+                                href={signUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-accent hover:underline truncate font-mono"
+                              >
+                                {signUrl}
+                              </a>
                               <button
                                 type="button"
-                                disabled={isLocked}
-                                onClick={() => setSignQueue([row])}
-                                className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors disabled:opacity-40 cursor-pointer"
+                                onClick={() => copyLink(row.participantId, signUrl)}
+                                className={buttonClasses("ghost", "text-xs shrink-0")}
                               >
-                                <PenLine className="h-3.5 w-3.5" />
-                                Unterschreiben
+                                {copiedId === row.participantId ? (
+                                  <>
+                                    <Check className="size-3.5 text-success" strokeWidth={1.75} />{" "}
+                                    Kopiert
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="size-3.5" strokeWidth={1.75} /> Kopieren
+                                  </>
+                                )}
                               </button>
-                              {!isLocked && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemove(row.id)}
-                                  title="Eintrag entfernen"
-                                  className="p-2 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                </button>
-                              )}
-                            </>
+                            </div>
                           )}
-                        </div>
-                      </li>
-                    ))}
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </div>
@@ -405,16 +552,24 @@ export function AttendanceBoardClient({
 
       {/* Import-Modal */}
       {showImport && (
-        <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-slate-900/60 p-4 overflow-y-auto">
-          <div className="w-full max-w-5xl rounded-2xl bg-white p-6 shadow-xl space-y-4">
+        <div
+          className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-fg/40 p-4 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setShowImport(false);
+          }}
+        >
+          <div className="w-full max-w-5xl rounded-lg border border-border bg-surface p-6 shadow-lg space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-slate-900">Teilnehmerliste importieren</h3>
+              <h3 className="text-sm font-semibold text-fg">Mitgliederliste importieren</h3>
               <button
                 type="button"
                 onClick={() => setShowImport(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                aria-label="Schließen"
+                className={buttonClasses("ghost")}
               >
-                <X className="h-5 w-5" />
+                <X className="size-4" strokeWidth={1.75} />
               </button>
             </div>
             <ImportWizard eventId={eventId} eventDays={days} onClose={() => setShowImport(false)} />
@@ -422,16 +577,24 @@ export function AttendanceBoardClient({
         </div>
       )}
 
-      {/* Unterschriften-Runde (Tablet wird herumgereicht) */}
+      {/* Unterschrift auf Gerät */}
       {signQueue.length > 0 && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl space-y-4">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-fg/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) {
+              setSignQueue([]);
+              router.refresh();
+            }
+          }}
+        >
+          <div className="w-full max-w-lg rounded-lg border border-border bg-surface p-6 shadow-lg space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-lg font-bold text-slate-900">Eigenhändige Unterschrift</h3>
-                <p className="text-xs text-slate-500">
-                  {formatDay(signQueue[0]!.date)} · noch {signQueue.length} offen
-                </p>
+                <h3 className="text-sm font-semibold text-fg">Unterschrift auf Gerät</h3>
+                <p className="text-xs text-muted tabular-nums">noch {signQueue.length} offen</p>
               </div>
               <button
                 type="button"
@@ -439,23 +602,27 @@ export function AttendanceBoardClient({
                   setSignQueue([]);
                   router.refresh();
                 }}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                aria-label="Schließen"
+                className={buttonClasses("ghost")}
               >
-                <X className="h-5 w-5" />
+                <X className="size-4" strokeWidth={1.75} />
               </button>
             </div>
-            <p className="text-xs text-slate-600 bg-slate-50 rounded-xl p-3 flex gap-2">
-              <ShieldCheck className="h-4 w-4 text-blue-600 shrink-0" />
-              Mit der Unterschrift bestätigt {signQueue[0]!.firstName} die Teilnahme an der Maßnahme. Die
-              Unterschrift wird verschlüsselt gespeichert und nur in den Förderantrag eingefügt.
+            <p className="text-xs text-muted bg-subtle border border-border rounded-md p-3 flex gap-2">
+              <ShieldCheck className="size-4 text-muted shrink-0" strokeWidth={1.75} />
+              <span>
+                Mit der Unterschrift bestätigt {signQueue[0]!.firstName} die Teilnahme an der
+                Maßnahme. Die Unterschrift wird verschlüsselt gespeichert und nur in den
+                Förderantrag eingefügt.
+              </span>
             </p>
             <SignatureCanvas
-              key={signQueue[0]!.id}
-              attendanceId={signQueue[0]!.id}
+              key={signQueue[0]!.attendanceId}
+              attendanceId={signQueue[0]!.attendanceId}
               eventId={eventId}
               participantId={signQueue[0]!.participantId}
               participantName={`${signQueue[0]!.firstName} ${signQueue[0]!.lastName}`}
-              eventDate={signQueue[0]!.date}
+              eventDate={signQueue[0]!.firstDate}
               onSuccess={() => {
                 setTimeout(() => {
                   setSignQueue((prev) => {
@@ -470,7 +637,7 @@ export function AttendanceBoardClient({
               <button
                 type="button"
                 onClick={() => setSignQueue((prev) => [...prev.slice(1), prev[0]!])}
-                className="w-full text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
+                className={buttonClasses("ghost", "w-full text-xs")}
               >
                 Überspringen – nächste Person: {signQueue[1]!.firstName} {signQueue[1]!.lastName}
               </button>

@@ -296,7 +296,42 @@ export async function removeAttendanceEntry(
     return { error: "Bereits unterschriebene Einträge können nicht gelöscht werden." };
   }
 
+  await db.orm.public.VerificationToken.where({ identifier: `sign:${attendanceId}` }).deleteAll();
   await db.orm.public.DailyAttendance.where({ id: attendanceId }).delete();
+  await recalculateEventTotals(eventId);
+  revalidatePath(`/events/${eventId}`);
+  return { success: true };
+}
+
+/** Entfernt alle Einträge einer Person in einer Maßnahme (zusammengefasste Mehrtages-Ansicht). */
+export async function removeAttendancePerson(
+  eventId: string,
+  participantId: string
+): Promise<EventActionState> {
+  const session = await auth();
+  if (!session?.user?.clubId) return { error: "Nicht authentifiziert." };
+
+  const ev = await db.orm.public.Event
+    .where({ id: eventId, clubId: session.user.clubId })
+    .first();
+  if (!ev || ev.isLocked) {
+    return { error: "Maßnahme nicht gefunden oder bereits gesperrt." };
+  }
+
+  const entries = await db.orm.public.DailyAttendance
+    .where({ eventId, participantId })
+    .include("signature", (s) => s.select("id"))
+    .all();
+
+  if (entries.length === 0) return { error: "Eintrag nicht gefunden." };
+  if (entries.some((e) => e.signature !== null)) {
+    return { error: "Bereits unterschriebene Einträge können nicht gelöscht werden." };
+  }
+
+  for (const e of entries) {
+    await db.orm.public.VerificationToken.where({ identifier: `sign:${e.id}` }).deleteAll();
+  }
+  await db.orm.public.DailyAttendance.where({ eventId, participantId }).deleteAll();
   await recalculateEventTotals(eventId);
   revalidatePath(`/events/${eventId}`);
   return { success: true };

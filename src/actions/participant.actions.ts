@@ -1,7 +1,7 @@
 // src/actions/participant.actions.ts
 "use server";
 
-import { createHash } from "crypto";
+import { createHash, randomBytes } from "crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
@@ -10,6 +10,9 @@ import { participantSchema } from "@/lib/validators/participantSchema";
 import { detectMunicipalityType } from "@/lib/subsidy/municipalityDetector";
 import { writeAudit } from "@/lib/audit";
 import { toIsoDate } from "@/lib/events/eventData";
+import { sha256Hex } from "@/lib/crypto/fieldEncryption";
+import { sendConsentRequestMail } from "@/lib/mail";
+import { resolveOrigin } from "@/lib/origin";
 
 export interface ParticipantActionState {
   success?: boolean;
@@ -430,5 +433,144 @@ export async function deleteParticipantData(participantId: string): Promise<Part
     details: `${entries.length} Anwesenheitseinträge entfernt`,
   });
   revalidatePath("/participants");
+  return { success: true };
+}
+
+// ─── U16-Einwilligung per Eltern-Rundmail anfordern ────────────────────────
+
+export interface ConsentReminderResult {
+  error?: string;
+  sentCount: number;
+  skippedNoEmail: number;
+  mailConfigured: boolean;
+  links: Array<{ participantId: string; name: string; email: string; consentUrl: string; sent: boolean }>;
+}
+
+export async function sendConsentReminderBulk(participantIds: string[]): Promise<ConsentReminderResult> {
+  const empty: ConsentReminderResult = { sentCount: 0, skippedNoEmail: 0, mailConfigured: false, links: [] };
+  const session = await auth();
+  if (!session?.user?.clubId) return { ...empty, error: "Nicht authentifiziert." };
+  if (participantIds.length === 0) return { ...empty, error: "Keine Mitglieder ausgewählt." };
+
+  const people = await db.orm.public.Participant
+    .where((p) => p.clubId.eq(session.user.clubId))
+    .where((p) => p.id.in(participantIds.slice(0, 500)))
+    .include("consent", (c) => c.select("status"))
+    .select("id", "firstName", "lastName", "dateOfBirth", "email")
+    .all();
+
+  const origin = await resolveOrigin();
+  const links: ConsentReminderResult["links"] = [];
+  let skippedNoEmail = 0;
+  let firstError: string | undefined;
+
+  for (const p of people) {
+    const u16 = isUnder16(toIsoDate(p.dateOfBirth));
+    if (!u16 || p.consent?.status === "GRANTED") continue;
+    if (!p.email) {
+      skippedNoEmail++;
+      continue;
+    }
+
+    const rawToken = randomBytes(32).toString("base64url");
+    const tokenHash = sha256Hex(rawToken);
+    const expires = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    const identifier = `consent:${p.id}`;
+
+    await db.orm.public.VerificationToken.where({ identifier }).deleteAll();
+    await db.orm.public.VerificationToken.create({ identifier, token: tokenHash, expires });
+
+    const consentUrl = `${origin}/consent/${rawToken}`;
+    const childName = `${p.firstName} ${p.lastName}`;
+    try {
+      const mailRes = await sendConsentRequestMail({
+        to: p.email,
+        childName,
+        clubName: session.user.clubName,
+        consentUrl,
+      });
+      links.push({
+        participantId: p.id,
+        name: childName,
+        email: p.email,
+        consentUrl,
+        sent: mailRes.sent,
+      });
+    } catch (err) {
+      if (!firstError) {
+        firstError = err instanceof Error ? err.message : String(err);
+      }
+    }
+  }
+
+  if (links.length > 0) {
+    await writeAudit({
+      clubId: session.user.clubId,
+      userId: session.user.id,
+      action: "CONSENT_REMINDER_SENT",
+      entity: "Participant",
+      details: `${links.filter((l) => l.sent).length} E-Mail(s) an Eltern gesendet, ${links.length} Link(s) erzeugt`,
+    });
+  }
+
+  const mailConfigured = links.some((l) => l.sent);
+  return {
+    error: links.length === 0 && firstError ? `Versand fehlgeschlagen: ${firstError}` : undefined,
+    sentCount: links.filter((l) => l.sent).length,
+    skippedNoEmail,
+    mailConfigured,
+    links,
+  };
+}
+
+export async function submitConsentByToken(
+  rawToken: string,
+  guardianName: string
+): Promise<ParticipantActionState> {
+  const cleanName = guardianName.trim();
+  if (!rawToken || rawToken.length < 16) return { error: "Ungültiger Link." };
+  if (cleanName.length < 2) {
+    return { error: "Bitte den vollständigen Namen des Erziehungsberechtigten eingeben." };
+  }
+
+  const tokenHash = sha256Hex(rawToken);
+  const record = await db.orm.public.VerificationToken.where({ token: tokenHash }).first();
+  if (!record || !record.identifier.startsWith("consent:") || new Date(String(record.expires)) < new Date()) {
+    return { error: "Dieser Einwilligungs-Link wurde bereits verwendet oder ist abgelaufen." };
+  }
+
+  const participantId = record.identifier.slice(8);
+  const participant = await db.orm.public.Participant
+    .where({ id: participantId })
+    .include("consent", (c) => c.select("id"))
+    .first();
+  if (!participant) return { error: "Mitglied nicht mehr gefunden." };
+
+  const now = new Date();
+  const consentHash = computeConsentHash(participantId, cleanName, now.toISOString());
+
+  await db.transaction(async (tx) => {
+    if (participant.consent) {
+      await tx.orm.public.ParticipantConsent.where({ participantId }).update({
+        status: "GRANTED",
+        guardianName: cleanName,
+        consentDate: now,
+        consentHash,
+        revokedAt: null,
+      });
+    } else {
+      await tx.orm.public.ParticipantConsent.create({
+        participantId,
+        status: "GRANTED",
+        guardianName: cleanName,
+        consentDate: now,
+        consentHash,
+      });
+    }
+    await tx.orm.public.VerificationToken.where({ token: tokenHash }).deleteAll();
+  });
+
+  revalidatePath("/participants");
+  revalidatePath(`/participants/${participantId}`);
   return { success: true };
 }

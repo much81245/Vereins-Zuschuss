@@ -7,6 +7,7 @@ import {
   createParticipant,
   type ParticipantActionState,
 } from "@/actions/participant.actions";
+import { buttonClasses, inputClasses, panelClasses } from "@/components/ui/primitives";
 
 function checkIsUnder16(dobStr: string): boolean {
   if (!dobStr) return false;
@@ -30,152 +31,111 @@ export function NewParticipantForm() {
   const u16 = checkIsUnder16(dob);
 
   return (
-    <form
-      action={formAction}
-      className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4"
-    >
+    <form action={formAction} className={`${panelClasses} p-6 space-y-4`}>
       <div className="flex items-center gap-2">
-        <UserPlus className="h-5 w-5 text-blue-600" />
-        <h2 className="text-lg font-semibold text-slate-900">
-          Person neu erfassen
-        </h2>
+        <UserPlus className="size-4 text-muted" strokeWidth={1.75} />
+        <h2 className="text-sm font-semibold text-fg">Person neu erfassen</h2>
       </div>
 
       {state?.error && (
-        <div className="flex items-center gap-2 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
-          <AlertCircle className="h-4 w-4 shrink-0" />
+        <div className="flex items-center gap-2 rounded-md bg-danger/10 border border-danger/25 px-3 py-2 text-sm text-danger">
+          <AlertCircle className="size-4 shrink-0" strokeWidth={1.75} />
           <span>{state.error}</span>
         </div>
       )}
 
       {state?.success && (
-        <div className="flex items-center gap-2 rounded-xl bg-green-50 border border-green-200 px-4 py-3 text-sm text-green-700">
-          <CheckCircle2 className="h-4 w-4 shrink-0" />
+        <div className="flex items-center gap-2 rounded-md bg-success/10 border border-success/25 px-3 py-2 text-sm text-success">
+          <CheckCircle2 className="size-4 shrink-0" strokeWidth={1.75} />
           <span>Teilnehmer erfolgreich in den Stammdaten gespeichert!</span>
         </div>
       )}
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">
-            Vorname *
-          </label>
-          <input
-            name="firstName"
-            type="text"
-            required
-            placeholder="Lisa"
-            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-          />
+        <div className="space-y-1">
+          <label className="block text-sm font-medium text-fg">Vorname *</label>
+          <input name="firstName" type="text" required placeholder="Lisa" className={inputClasses} />
         </div>
-        <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">
-            Nachname *
-          </label>
-          <input
-            name="lastName"
-            type="text"
-            required
-            placeholder="Müller"
-            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-          />
+        <div className="space-y-1">
+          <label className="block text-sm font-medium text-fg">Nachname *</label>
+          <input name="lastName" type="text" required placeholder="Müller" className={inputClasses} />
         </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">
-            Geburtsdatum *
-          </label>
+        <div className="space-y-1">
+          <label className="block text-sm font-medium text-fg">Geburtsdatum *</label>
           <input
             name="dateOfBirth"
             type="date"
             required
             value={dob}
             onChange={(e) => setDob(e.target.value)}
-            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+            className={inputClasses}
           />
         </div>
-        <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">
-            E-Mail (optional)
-          </label>
+        <div className="space-y-1">
+          <label className="block text-sm font-medium text-fg">E-Mail (optional)</label>
           <input
             name="email"
             type="email"
             placeholder="lisa@beispiel.de"
-            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+            className={inputClasses}
           />
         </div>
       </div>
 
-      <div>
-        <label className="block text-sm font-medium text-slate-700 mb-1">
-          Straße & Hausnummer *
-        </label>
+      <div className="space-y-1">
+        <label className="block text-sm font-medium text-fg">Straße &amp; Hausnummer *</label>
         <input
           name="street"
           type="text"
           required
           placeholder="Musterweg 5"
-          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+          className={inputClasses}
         />
       </div>
 
       <div className="grid grid-cols-3 gap-3">
-        <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">
-            PLZ *
-          </label>
+        <div className="space-y-1">
+          <label className="block text-sm font-medium text-fg">PLZ *</label>
           <input
             name="zip"
             type="text"
             required
             maxLength={5}
             placeholder="80331"
-            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+            className={inputClasses}
           />
         </div>
-        <div className="col-span-2">
-          <label className="block text-sm font-medium text-slate-700 mb-1">
-            Ort *
-          </label>
-          <input
-            name="city"
-            type="text"
-            required
-            placeholder="München"
-            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-          />
+        <div className="col-span-2 space-y-1">
+          <label className="block text-sm font-medium text-fg">Ort *</label>
+          <input name="city" type="text" required placeholder="München" className={inputClasses} />
         </div>
       </div>
 
       {u16 && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 space-y-3">
-          <div className="flex items-start gap-2 text-amber-800 text-sm font-medium">
-            <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
+        <div className="rounded-md border border-warning/30 bg-warning/10 p-4 space-y-3">
+          <div className="flex items-start gap-2 text-warning text-sm font-medium">
+            <ShieldAlert className="size-4 shrink-0 mt-0.5" strokeWidth={1.75} />
             <span>
-              U16-Hinweis (DSGVO): Für Kinder unter 16 Jahren ist die Einwilligung
-              eines Erziehungsberechtigten erforderlich.
+              U16-Hinweis (DSGVO): Für Kinder unter 16 Jahren ist die Einwilligung eines
+              Erziehungsberechtigten erforderlich.
             </span>
           </div>
-          <div>
-            <label className="block text-xs font-medium text-amber-900 mb-1">
+          <div className="space-y-1">
+            <label className="block text-xs font-medium text-fg">
               Name des Erziehungsberechtigten
             </label>
             <input
               name="guardianName"
               type="text"
               placeholder="z. B. Anna Müller"
-              className="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-amber-600 focus:outline-none"
+              className={inputClasses}
             />
           </div>
-          <label className="flex items-center gap-2 text-xs text-amber-900 cursor-pointer">
-            <input
-              name="consentGranted"
-              type="checkbox"
-              className="h-4 w-4 rounded border-amber-400 text-blue-600"
-            />
+          <label className="flex items-center gap-2 text-xs text-fg cursor-pointer">
+            <input name="consentGranted" type="checkbox" className="accent-accent" />
             <span>Schriftliche Einwilligungserklärung liegt dem Verein vor</span>
           </label>
         </div>
@@ -184,9 +144,9 @@ export function NewParticipantForm() {
       <button
         type="submit"
         disabled={isPending}
-        className="w-full flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700 transition-colors disabled:opacity-50 cursor-pointer"
+        className={buttonClasses("primary", "w-full")}
       >
-        <UserPlus className="h-4 w-4" />
+        <UserPlus className="size-4" strokeWidth={1.75} />
         {isPending ? "Wird gespeichert…" : "In Stammdaten speichern"}
       </button>
     </form>
