@@ -19,6 +19,7 @@ import {
   Plus,
   PlayCircle,
   Mail,
+  MailX,
   Copy,
   Check,
 } from "lucide-react";
@@ -477,7 +478,7 @@ export function AttendanceBoardClient({
                                 {row.email ? ` · ${row.email}` : ""}
                               </p>
                             </div>
-                            <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex items-center gap-1 shrink-0">
                               {row.signatureHashPreview ? (
                                 <span className={badgeClasses("success")}>
                                   <CheckCircle2 className="size-3.5" strokeWidth={1.75} />
@@ -486,41 +487,72 @@ export function AttendanceBoardClient({
                               ) : (
                                 <>
                                   {row.email ? (
-                                    <button
-                                      type="button"
-                                      disabled={isLocked || busy}
-                                      onClick={() => handleSendOne(row)}
-                                      className={buttonClasses("secondary", "text-xs")}
-                                    >
-                                      <Mail className="size-4" strokeWidth={1.75} />
-                                      Link senden
-                                    </button>
+                                    <span className="relative inline-flex items-center group">
+                                      <button
+                                        type="button"
+                                        disabled={isLocked || busy}
+                                        onClick={() => handleSendOne(row)}
+                                        aria-label={`Unterschriften-Link per E-Mail an ${row.email} senden`}
+                                        className={buttonClasses("ghost", "h-8 w-8 px-0")}
+                                      >
+                                        <Mail className="size-4" strokeWidth={1.75} />
+                                      </button>
+                                      <span
+                                        role="tooltip"
+                                        className="pointer-events-none absolute right-0 bottom-full mb-1.5 z-30 w-56 rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs text-fg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-opacity duration-150 whitespace-normal"
+                                      >
+                                        Unterschriften-Link an {row.email} senden
+                                      </span>
+                                    </span>
                                   ) : (
                                     <Link
                                       href={`/participants/${row.participantId}`}
-                                      className="text-xs text-warning hover:underline px-2"
+                                      aria-label={`Keine E-Mail bei ${row.firstName} ${row.lastName} hinterlegt`}
+                                      className="relative inline-flex h-8 w-8 items-center justify-center rounded-md text-muted hover:text-fg hover:bg-subtle transition-colors duration-150 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
                                     >
-                                      Keine E-Mail hinterlegt
+                                      <MailX className="size-4" strokeWidth={1.75} />
+                                      <span
+                                        role="tooltip"
+                                        className="pointer-events-none absolute right-0 bottom-full mb-1.5 z-30 w-56 rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs text-fg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-visible:opacity-100 group-focus-visible:visible transition-opacity duration-150 whitespace-normal"
+                                      >
+                                        Keine E-Mail hinterlegt – klicken, um im Profil eine E-Mail zu ergänzen.
+                                      </span>
                                     </Link>
                                   )}
-                                  <button
-                                    type="button"
-                                    disabled={isLocked || busy}
-                                    onClick={() => setSignQueue([row])}
-                                    className={buttonClasses("secondary", "text-xs")}
-                                  >
-                                    <PenLine className="size-4" strokeWidth={1.75} />
-                                    Auf Gerät
-                                  </button>
-                                  {!isLocked && (
+                                  <span className="relative inline-flex items-center group">
                                     <button
                                       type="button"
-                                      onClick={() => handleRemove(row.participantId)}
-                                      title="Aus Maßnahme entfernen"
-                                      className={buttonClasses("ghost", "hover:text-danger hover:bg-danger/10")}
+                                      disabled={isLocked || busy}
+                                      onClick={() => setSignQueue([row])}
+                                      aria-label={`${row.firstName} ${row.lastName} auf Gerät unterschreiben lassen`}
+                                      className={buttonClasses("ghost", "h-8 w-8 px-0")}
                                     >
-                                      <Trash2 className="size-4" strokeWidth={1.75} />
+                                      <PenLine className="size-4" strokeWidth={1.75} />
                                     </button>
+                                    <span
+                                      role="tooltip"
+                                      className="pointer-events-none absolute right-0 bottom-full mb-1.5 z-30 w-44 rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs text-fg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-opacity duration-150 whitespace-normal"
+                                    >
+                                      Auf Gerät unterschreiben
+                                    </span>
+                                  </span>
+                                  {!isLocked && (
+                                    <span className="relative inline-flex items-center group">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRemove(row.participantId)}
+                                        aria-label={`${row.firstName} ${row.lastName} aus Maßnahme entfernen`}
+                                        className={buttonClasses("ghost", "h-8 w-8 px-0 hover:text-danger hover:bg-danger/10")}
+                                      >
+                                        <Trash2 className="size-4" strokeWidth={1.75} />
+                                      </button>
+                                      <span
+                                        role="tooltip"
+                                        className="pointer-events-none absolute right-0 bottom-full mb-1.5 z-30 w-44 rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs text-fg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-opacity duration-150 whitespace-normal"
+                                      >
+                                        Aus Maßnahme entfernen
+                                      </span>
+                                    </span>
                                   )}
                                 </>
                               )}
