@@ -1,0 +1,360 @@
+// prisma/schema.prisma
+// MSJ Zuschuss-App — Datenmodell v1.0
+// Prisma 8 / PostgreSQL
+
+generator client {
+  provider        = "prisma-client-js"
+  output          = "../src/generated/prisma"
+  previewFeatures = ["fullTextSearchPostgres"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ═══════════════════════════════════════════════════════════════
+// ENUMS
+// ═══════════════════════════════════════════════════════════════
+
+enum UserRole {
+  CLUB_ADMIN  // Vereins-Administrator
+  TRAINER     // Übungsleiter / Betreuer
+  SUPER_ADMIN // Plattform-Administrator
+}
+
+enum ParticipantType {
+  PARTICIPANT // Teilnehmer
+  SUPERVISOR  // Betreuer / Übungsleiter
+}
+
+enum EventType {
+  DAY_CAMP       // Tagesmaßnahme (ab 2 Std.)
+  OVERNIGHT_CAMP // Freizeit mit Übernachtung
+}
+
+enum FundingBody {
+  MSJ // Münchner Sportjugend (Stadt München)
+  BSJ // Bayerische Sportjugend
+  KJR // Kreisjugendring München-Land
+}
+
+enum ConsentStatus {
+  PENDING
+  GRANTED
+  REVOKED
+}
+
+enum LicenseType {
+  JULEICA
+  TRAINER_B
+  TRAINER_C
+  UEBUNGSLEITER_C
+  FIRST_AID
+}
+
+enum MunicipalityType {
+  STADT_MUENCHEN // PLZ 80xxx–81xxx → MSJ
+  LANDKREIS      // Landkreis München → KJR
+  OTHER
+  UNKNOWN
+}
+
+// ═══════════════════════════════════════════════════════════════
+// VEREIN & NUTZER
+// ═══════════════════════════════════════════════════════════════
+
+model Club {
+  id             String  @id @default(cuid())
+  name           String
+  shortName      String? @db.VarChar(10)
+  /// Vereinsnummer beim BLSV / MSJ
+  registrationNo String? @unique
+  street         String
+  zip            String  @db.VarChar(10)
+  city           String
+  email          String
+  phone          String?
+  /// Vereinslogo als Base64-String für PDF-Header
+  logoBase64     String?
+
+  users        User[]
+  participants Participant[]
+  events       Event[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         UserRole @default(TRAINER)
+  isActive     Boolean  @default(true)
+  clubId       String
+  club         Club     @relation(fields: [clubId], references: [id], onDelete: Cascade)
+
+  managedEvents Event[]           @relation("EventManager")
+  attendances   DailyAttendance[] @relation("AttendanceRecorder")
+
+  /// NextAuth-Adapter
+  sessions Session[]
+  accounts Account[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([clubId])
+  // email hat bereits einen @@unique-Index → @@index wäre redundant
+}
+
+// NextAuth.js Adapter-Tabellen ─────────────────────────────────
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ═══════════════════════════════════════════════════════════════
+// TEILNEHMENDE — STAMMDATEN
+// ═══════════════════════════════════════════════════════════════
+
+model Participant {
+  id        String @id @default(cuid())
+  firstName String
+  lastName  String
+  /// Für PostgreSQL Full-Text-Search (Fast-Search / Autofill)
+  /// Wird per Trigger / beforeSave auf "Vorname Nachname" gesetzt
+  fullNameSearch String @default("")
+
+  dateOfBirth DateTime @db.Date
+  street      String
+  zip         String   @db.VarChar(10)
+  city        String
+
+  /// Automatisch befüllt via municipalityDetector (PLZ-Lookup)
+  municipalityType MunicipalityType @default(UNKNOWN)
+
+  phone  String?
+  email  String?
+  clubId String
+  club   Club    @relation(fields: [clubId], references: [id], onDelete: Cascade)
+
+  /// DSGVO-Einwilligung (Pflicht bei U16)
+  consent     ParticipantConsent?
+  licenses    License[]
+  attendances DailyAttendance[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([clubId])
+  @@index([fullNameSearch])
+  @@index([zip])
+  @@index([dateOfBirth])
+}
+
+/// Einwilligungserklärung der Erziehungsberechtigten für U16-Kinder
+model ParticipantConsent {
+  id            String        @id @default(cuid())
+  participantId String        @unique
+  participant   Participant   @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  status        ConsentStatus @default(PENDING)
+
+  /// Name des Erziehungsberechtigten
+  guardianName String?
+  /// Datum der Einwilligung
+  consentDate  DateTime?
+  /// SHA-256 der Einwilligungsdaten (Datum + Name + ParticipantID)
+  consentHash  String?   @db.VarChar(64)
+
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+// ═══════════════════════════════════════════════════════════════
+// LIZENZEN (Juleica, Übungsleiter, etc.)
+// ═══════════════════════════════════════════════════════════════
+
+model License {
+  id            String      @id @default(cuid())
+  participantId String
+  participant   Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+
+  type          LicenseType
+  licenseNumber String?
+  issuedAt      DateTime    @db.Date
+  expiresAt     DateTime?   @db.Date
+  isActive      Boolean     @default(true)
+
+  createdAt DateTime @default(now())
+
+  @@index([participantId])
+  @@index([expiresAt])
+  @@index([type, isActive])
+}
+
+// ═══════════════════════════════════════════════════════════════
+// MASSNAHMEN (Events / Freizeiten)
+// ═══════════════════════════════════════════════════════════════
+
+model Event {
+  id          String      @id @default(cuid())
+  title       String
+  description String?     @db.Text
+  eventType   EventType
+  fundingBody FundingBody
+
+  startDate DateTime @db.Date
+  endDate   DateTime @db.Date
+
+  /// Stunden pro Tag (Tagesmaßnahme, min. 2h)
+  durationHours Float?
+  /// Übernachtungen gesamt (max. 21 anrechenbar für Zuschuss)
+  overnightCount Int?
+
+  location String?
+
+  clubId    String
+  club      Club   @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  managerId String
+  manager   User   @relation("EventManager", fields: [managerId], references: [id])
+
+  dailyLists DailyAttendance[]
+
+  /// Berechnungsfelder – werden bei jedem Speichern aktualisiert
+  calculatedTotal  Decimal? @db.Decimal(10, 2)
+  participantCount Int?
+  supervisorCount  Int?
+
+  /// Frist: Einreichung 6 Wochen nach Event-Ende
+  submissionDeadline DateTime?
+  deadlineNotified   Boolean   @default(false)
+
+  /// Integritäts-Absicherung des gesamten Datensatzes
+  integrityHash String?
+  pdfExportedAt DateTime?
+  submittedAt   DateTime?
+
+  /// Gesperrte Events können nicht mehr verändert werden
+  isLocked Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([clubId])
+  @@index([startDate])
+  @@index([fundingBody])
+  @@index([submissionDeadline])
+  @@index([isLocked])
+}
+
+// ═══════════════════════════════════════════════════════════════
+// TAGES-ANWESENHEITSLISTE
+// ═══════════════════════════════════════════════════════════════
+
+model DailyAttendance {
+  id              String          @id @default(cuid())
+  eventId         String
+  event           Event           @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  participantId   String
+  participant     Participant     @relation(fields: [participantId], references: [id])
+  participantType ParticipantType @default(PARTICIPANT)
+
+  /// Datum des Anwesenheitstages
+  date      DateTime @db.Date
+  isPresent Boolean  @default(true)
+
+  /// 1:1 Unterschriften-Datensatz
+  signature SignatureRecord?
+
+  /// Zuschuss-Berechnung für diesen Eintrag
+  /// Tagessatz: 5,00 € | Übernachtungssatz: 12,00 €
+  subsidyRate     Decimal @db.Decimal(10, 2) @default(0)
+  subsidyEligible Boolean @default(true)
+
+  recordedById String?
+  recordedBy   User?   @relation("AttendanceRecorder", fields: [recordedById], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  /// Ein Teilnehmer kann pro Event und Tag nur einmal eingetragen sein
+  @@unique([eventId, participantId, date])
+  @@index([eventId])
+  @@index([participantId])
+  @@index([date])
+}
+
+// ═══════════════════════════════════════════════════════════════
+// FÄLSCHUNGSSICHERE UNTERSCHRIFT
+// WICHTIG: Vektordaten werden NICHT gespeichert.
+//          Nur der SHA-256-Hash der Stroke-Daten + Eventkontext.
+// ═══════════════════════════════════════════════════════════════
+
+model SignatureRecord {
+  id           String          @id @default(cuid())
+  attendanceId String          @unique
+  attendance   DailyAttendance @relation(fields: [attendanceId], references: [id], onDelete: Cascade)
+
+  /// SHA-256(eventId | participantId | date | ntpTimestamp | strokeDataHash | previousHash)
+  signatureHash String @db.VarChar(64)
+
+  /// SHA-256 der serialisierten Stroke-Vektordaten
+  /// (Stroke-Daten selbst werden verworfen)
+  strokeDataHash String @db.VarChar(64)
+
+  /// NTP-Zeitstempel des Servers (UTC) – nicht vom Client übernommen!
+  signedAt DateTime
+
+  /// Metadaten für das Audit-Protokoll (Certificate of Integrity)
+  strokeCount    Int    // Anzahl der Striche (Komplexitätsprüfung)
+  avgStrokeSpeed Float  // Mittlere Strichgeschwindigkeit in px/ms
+  deviceHint     String? @db.VarChar(100)
+
+  /// DSGVO: IP-Adresse und User-Agent als gehashte Werte gespeichert
+  ipHash String? @db.VarChar(64)
+  uaHash String? @db.VarChar(64)
+
+  /// Hash-Chaining: Referenz auf den Hash des vorherigen Eintrags im Event
+  /// → Manipulationen brechen alle nachfolgenden Hashes
+  previousHash String? @db.VarChar(64)
+
+  createdAt DateTime @default(now())
+
+  // attendanceId hat bereits @@unique → @@index wäre redundant
+  @@index([signedAt])
+  @@index([signatureHash])
+}
