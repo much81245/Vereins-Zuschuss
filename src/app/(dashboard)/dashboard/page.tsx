@@ -97,12 +97,6 @@ async function DashboardContent() {
         <Kpi
           label="Antrag einreichen (Frist läuft)"
           value={String(dueSoon.length)}
-          meta={
-            dueSoon.length > 0
-              ? "Durchgeführt, aber noch nicht eingereicht"
-              : "Keine offenen Abgaben nach Ende"
-          }
-          metaTone={dueSoon.length > 0 ? "warning" : "muted"}
         />
       </div>
 
