@@ -51,7 +51,7 @@ export interface ComplianceResult {
   eligibleParticipantIds: string[];
 }
 
-function residenceMatches(program: FundingProgram, zip: string): boolean {
+export function residenceMatches(program: FundingProgram, zip: string): boolean {
   const type = detectMunicipalityType(zip);
   if (program.residenceRule === "STADT_MUENCHEN") return type === "STADT_MUENCHEN";
   if (program.residenceRule === "LANDKREIS") return type === "LANDKREIS";

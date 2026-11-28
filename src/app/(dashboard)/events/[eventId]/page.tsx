@@ -67,8 +67,10 @@ async function EventDetailContent({ eventId }: { eventId: string }) {
       p.age < program.limits.maxAge
         ? Math.min(ev.overnightCount ?? 0, program.limits.maxOvernights) * program.rates.overnight
         : p.totalSubsidyRate,
-    subsidyEligible:
-      p.role === "PARTICIPANT" && p.age >= program.limits.minAge && p.age < program.limits.maxAge,
+    subsidyEligible: p.role === "PARTICIPANT" && p.ageEligible && p.residenceOk,
+    ageEligible: p.ageEligible,
+    residenceOk: p.residenceOk,
+    hasAcceptedLicense: p.hasAcceptedLicense,
     consentMissing: p.role === "PARTICIPANT" && p.age < 16 && !p.consentGranted,
     signatureHashPreview: p.signatureHashPreview,
     signedAt: p.signedAt,

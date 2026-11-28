@@ -47,9 +47,26 @@ export interface EventPersonRow {
   daysCount: number;
   totalSubsidyRate: number;
   subsidyEligible: boolean;
+  ageEligible: boolean;
+  residenceOk: boolean;
+  hasAcceptedLicense: boolean;
   consentMissing: boolean;
   signatureHashPreview: string | null;
   signedAt: string | null;
+}
+
+function getRowIssues(row: EventPersonRow): string[] {
+  const issues: string[] = [];
+  if (!row.signatureHashPreview) issues.push("Unterschrift fehlt");
+  if (row.consentMissing) issues.push("U16-Einwilligung fehlt");
+  if (row.participantType === "SUPERVISOR" && !row.hasAcceptedLicense) {
+    issues.push("Keine gültige Lizenz");
+  }
+  if (row.participantType === "PARTICIPANT") {
+    if (!row.ageEligible) issues.push("Alter nicht förderfähig");
+    else if (!row.residenceOk) issues.push("Wohnsitz außerhalb");
+  }
+  return issues;
 }
 
 export interface PoolPerson {
@@ -409,7 +426,18 @@ export function AttendanceBoardClient({
           </div>
 
           {(["SUPERVISOR", "PARTICIPANT"] as Role[]).map((role) => {
-            const list = rows.filter((r) => r.participantType === role);
+            const list = rows
+              .filter((r) => r.participantType === role)
+              .sort((a, b) => {
+                const aIssues = getRowIssues(a).length;
+                const bIssues = getRowIssues(b).length;
+                if ((aIssues > 0) !== (bIssues > 0)) return aIssues > 0 ? -1 : 1;
+                if (aIssues !== bIssues) return bIssues - aIssues;
+                return `${a.lastName} ${a.firstName}`.localeCompare(
+                  `${b.lastName} ${b.firstName}`,
+                  "de"
+                );
+              });
             return (
               <div
                 key={role}
@@ -444,6 +472,14 @@ export function AttendanceBoardClient({
                   <ul className="divide-y divide-border rounded-b-lg">
                     {list.map((row) => {
                       const signUrl = generatedLinks[row.participantId];
+                      const issues = getRowIssues(row);
+                      const subParts: string[] = [];
+                      if (row.participantType === "PARTICIPANT" && row.subsidyEligible) {
+                        subParts.push(
+                          `Förderfähig (${row.totalSubsidyRate.toFixed(2).replace(".", ",")} €)`
+                        );
+                      }
+                      if (row.email) subParts.push(row.email);
                       return (
                         <li
                           key={row.participantId}
@@ -451,7 +487,7 @@ export function AttendanceBoardClient({
                         >
                           <div className="flex flex-wrap items-center justify-between gap-3">
                             <div>
-                              <div className="flex items-center gap-1.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
                                 <span className="text-sm font-medium text-fg">
                                   {row.lastName}, {row.firstName}
                                 </span>
@@ -467,16 +503,21 @@ export function AttendanceBoardClient({
                                   </InfoTip>
                                 )}
                               </div>
-                              <p className="text-xs text-muted mt-0.5 tabular-nums">
-                                {row.subsidyEligible
-                                  ? `Förderfähig (${row.totalSubsidyRate
-                                      .toFixed(2)
-                                      .replace(".", ",")} €)`
-                                  : row.participantType === "SUPERVISOR"
-                                  ? "Zählt für Betreuungsschlüssel"
-                                  : "Nicht förderfähig (Alter)"}
-                                {row.email ? ` · ${row.email}` : ""}
-                              </p>
+                              {(issues.length > 0 || subParts.length > 0) && (
+                                <p className="text-xs text-muted mt-0.5 tabular-nums flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                                  {issues.length > 0 && (
+                                    <span className="text-warning font-medium">
+                                      {issues.join(" · ")}
+                                    </span>
+                                  )}
+                                  {issues.length > 0 && subParts.length > 0 && (
+                                    <span aria-hidden="true">·</span>
+                                  )}
+                                  {subParts.length > 0 && (
+                                    <span>{subParts.join(" · ")}</span>
+                                  )}
+                                </p>
+                              )}
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
                               {row.signatureHashPreview ? (

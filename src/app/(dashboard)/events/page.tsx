@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Plus, Clock, Lock } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/prisma";
-import { loadEventsMetrics } from "@/lib/events/eventData";
+import { loadEventsMetrics, sortEventsByPriority } from "@/lib/events/eventData";
 import { ClickableTableRow } from "@/components/ui/ClickableTableRow";
 import { badgeClasses, buttonClasses, panelClasses } from "@/components/ui/primitives";
 
@@ -35,6 +35,7 @@ async function EventsListContent() {
     .orderBy((e) => e.startDate.desc())
     .all();
   const metricsMap = await loadEventsMetrics(events);
+  const sortedEvents = sortEventsByPriority(events, metricsMap);
 
   if (events.length === 0) {
     return (
@@ -68,7 +69,7 @@ async function EventsListContent() {
             </tr>
           </thead>
           <tbody>
-            {events.map((ev) => {
+            {sortedEvents.map((ev) => {
               const daysLeft = getDaysRemaining(ev.submissionDeadline);
               const m = metricsMap.get(ev.id) ?? {
                 signedPeople: 0,
@@ -77,6 +78,7 @@ async function EventsListContent() {
                 expected: 0,
                 eventEligible: false,
                 readyToSubmit: false,
+                issueHint: null,
               };
               const allSigned = m.totalPeople > 0 && m.signedPeople === m.totalPeople;
               return (
@@ -137,13 +139,17 @@ async function EventsListContent() {
                     <span className="font-medium text-fg">
                       {eur(ev.submittedAt ? Number(ev.calculatedTotal ?? m.secured) : m.secured)}
                     </span>
-                    {!ev.submittedAt && !m.eventEligible && m.totalPeople > 0 ? (
-                      <span className="block text-xs text-muted">
-                        Voraussetzungen offen
+                    {!ev.submittedAt && !m.eventEligible && m.issueHint ? (
+                      <span className="block text-xs text-warning">
+                        {m.issueHint}
                       </span>
                     ) : !ev.submittedAt && m.expected > m.secured ? (
                       <span className="block text-xs text-muted">
                         max. {eur(m.expected)}
+                      </span>
+                    ) : !ev.submittedAt && m.issueHint ? (
+                      <span className="block text-xs text-warning">
+                        {m.issueHint}
                       </span>
                     ) : null}
                   </td>

@@ -9,7 +9,12 @@ import {
 } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/prisma";
-import { formatDateDe, loadEventsMetrics, toIsoDate } from "@/lib/events/eventData";
+import {
+  formatDateDe,
+  loadEventsMetrics,
+  sortEventsByPriority,
+  toIsoDate,
+} from "@/lib/events/eventData";
 import { ClickableTableRow } from "@/components/ui/ClickableTableRow";
 import { badgeClasses, buttonClasses, panelClasses } from "@/components/ui/primitives";
 
@@ -32,7 +37,7 @@ async function DashboardContent() {
   ]);
 
   const metricsMap = await loadEventsMetrics(events);
-  const shownEvents = events.slice(0, 8);
+  const shownEvents = sortEventsByPriority(events, metricsMap).slice(0, 8);
 
   const todayIso = new Date().toISOString().split("T")[0]!;
   const open = events.filter((e) => !e.submittedAt);
@@ -90,9 +95,13 @@ async function DashboardContent() {
           meta="Erfasste Personen"
         />
         <Kpi
-          label="Beendet &amp; noch offen"
+          label="Antrag einreichen (Frist läuft)"
           value={String(dueSoon.length)}
-          meta={dueSoon.length > 0 ? "6-Wochen-Frist läuft (nach Ende)" : "Keine fälligen Fristen"}
+          meta={
+            dueSoon.length > 0
+              ? "Durchgeführt, aber noch nicht eingereicht"
+              : "Keine offenen Abgaben nach Ende"
+          }
           metaTone={dueSoon.length > 0 ? "warning" : "muted"}
         />
       </div>
@@ -165,6 +174,7 @@ async function DashboardContent() {
                     expected: 0,
                     eventEligible: false,
                     readyToSubmit: false,
+                    issueHint: null,
                   };
                   const allSigned = m.totalPeople > 0 && m.signedPeople === m.totalPeople;
                   return (
@@ -220,13 +230,17 @@ async function DashboardContent() {
                         <span className="font-medium text-fg">
                           {eur(ev.submittedAt ? Number(ev.calculatedTotal ?? m.secured) : m.secured)}
                         </span>
-                        {!ev.submittedAt && !m.eventEligible && m.totalPeople > 0 ? (
-                          <span className="block text-xs text-muted">
-                            Voraussetzungen offen
+                        {!ev.submittedAt && !m.eventEligible && m.issueHint ? (
+                          <span className="block text-xs text-warning">
+                            {m.issueHint}
                           </span>
                         ) : !ev.submittedAt && m.expected > m.secured ? (
                           <span className="block text-xs text-muted">
                             max. {eur(m.expected)}
+                          </span>
+                        ) : !ev.submittedAt && m.issueHint ? (
+                          <span className="block text-xs text-warning">
+                            {m.issueHint}
                           </span>
                         ) : null}
                       </td>

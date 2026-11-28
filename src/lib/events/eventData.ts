@@ -6,6 +6,7 @@ import { ageAt } from "@/lib/subsidy/calculator";
 import { getProgram } from "@/lib/subsidy/programs";
 import {
   evaluateCompliance,
+  residenceMatches,
   type CompliancePerson,
   type ComplianceResult,
 } from "@/lib/subsidy/compliance";
@@ -42,6 +43,8 @@ export interface EventPerson extends CompliancePerson {
   firstAttendanceId: string;
   firstDate: string;
   totalSubsidyRate: number;
+  ageEligible: boolean;
+  residenceOk: boolean;
   juleicaNumber: string | null;
   /** erste vorhandene verschlüsselte Unterschrift (für PDF) */
   signatureCipher: string | null;
@@ -95,6 +98,7 @@ function summarizeAttendances(ev: EventCoreFields, attendances: RawAttendanceRow
   const now = new Date();
 
   const people = new Map<string, EventPerson>();
+  const program = getProgram(ev.fundingBody);
   for (const a of attendances) {
     const p = a.participant;
     if (!p) continue;
@@ -105,6 +109,8 @@ function summarizeAttendances(ev: EventCoreFields, attendances: RawAttendanceRow
         (l) => l.isActive && (!l.expiresAt || new Date(String(l.expiresAt)) >= now)
       );
       const juleica = validLicenses.find((l) => l.type === "JULEICA");
+      const age = ageAt(new Date(`${toIsoDate(p.dateOfBirth)}T00:00:00Z`), start);
+      const role = a.participantType as "PARTICIPANT" | "SUPERVISOR";
       person = {
         participantId: p.id,
         firstName: p.firstName,
@@ -113,9 +119,11 @@ function summarizeAttendances(ev: EventCoreFields, attendances: RawAttendanceRow
         firstAttendanceId: a.id,
         firstDate: toIsoDate(a.date),
         totalSubsidyRate: 0,
+        ageEligible: age >= program.limits.minAge && age < program.limits.maxAge,
+        residenceOk: role === "SUPERVISOR" || residenceMatches(program, p.zip),
         name: `${p.firstName} ${p.lastName}`,
-        role: a.participantType as "PARTICIPANT" | "SUPERVISOR",
-        age: ageAt(new Date(`${toIsoDate(p.dateOfBirth)}T00:00:00Z`), start),
+        role,
+        age,
         zip: p.zip,
         street: p.street,
         city: p.city,
@@ -163,7 +171,6 @@ function summarizeAttendances(ev: EventCoreFields, attendances: RawAttendanceRow
   // Zuschuss: erwartet (bei vollständigen Unterschriften) vs. gesichert (tatsächlich förderfähig & unterschrieben)
   // Ist die Maßnahme strukturell nicht förderfähig (z. B. < 5 TN, fehlende Betreuung, 1:15 bei Übernachtung verletzt,
   // Mindestdauer < 2 Std., Frist abgelaufen), beträgt der Anspruch für die gesamte Maßnahme 0,00 €.
-  const program = getProgram(ev.fundingBody);
   const eligibleSet = new Set(compliance.eligibleParticipantIds);
   const signedAgeEligibleCount = peopleList.filter(
     (p) =>
@@ -205,6 +212,32 @@ function summarizeAttendances(ev: EventCoreFields, attendances: RawAttendanceRow
 
   const signedPeople = peopleList.filter((p) => p.signedEntries > 0).length;
 
+  const firstIssue =
+    compliance.checks.find((c) => c.status === "error" && c.id !== "signatures") ??
+    compliance.checks.find((c) => c.status === "error") ??
+    null;
+
+  let issueHint: string | null = null;
+  if (firstIssue) {
+    if (firstIssue.id === "minParticipants") {
+      const nElig = peopleList.filter(
+        (p) => p.role === "PARTICIPANT" && p.ageEligible
+      ).length;
+      issueHint = `nur ${nElig}/${program.limits.minParticipants} TN`;
+    } else if (firstIssue.id === "ratio") {
+      issueHint = "Betreuung fehlt";
+    } else if (firstIssue.id === "duration" || firstIssue.id === "overnights") {
+      issueHint = firstIssue.id === "duration" ? "Dauer < 2 Std." : "0 Nächte";
+    } else if (firstIssue.id === "deadline") {
+      issueHint = "Frist abgelaufen";
+    } else if (firstIssue.id === "masterdata") {
+      issueHint = "Anschrift unvollständig";
+    } else if (firstIssue.id === "signatures") {
+      const openSig = peopleList.length - signedPeople;
+      issueHint = `${openSig} Unterschrift(en) offen`;
+    }
+  }
+
   return {
     peopleList,
     compliance,
@@ -213,6 +246,7 @@ function summarizeAttendances(ev: EventCoreFields, attendances: RawAttendanceRow
     endIso,
     signedPeople,
     totalPeople: peopleList.length,
+    issueHint,
     subsidy: {
       expected: Math.round(expected * 100) / 100,
       secured: Math.round(secured * 100) / 100,
@@ -227,6 +261,7 @@ export interface EventSummaryMetrics {
   expected: number;
   eventEligible: boolean;
   readyToSubmit: boolean;
+  issueHint: string | null;
 }
 
 export async function loadEventsMetrics(
@@ -264,9 +299,24 @@ export async function loadEventsMetrics(
       expected: summary.subsidy.expected,
       eventEligible: summary.compliance.eventEligible,
       readyToSubmit: summary.compliance.readyToSubmit,
+      issueHint: summary.issueHint,
     });
   }
   return result;
+}
+
+export function sortEventsByPriority<T extends { id: string; submittedAt: unknown }>(
+  events: T[],
+  metricsMap: Map<string, EventSummaryMetrics>
+): T[] {
+  const rank = (ev: T): number => {
+    if (ev.submittedAt) return 3;
+    const m = metricsMap.get(ev.id);
+    if (!m || !m.eventEligible) return 0;
+    if (!m.readyToSubmit) return 1;
+    return 2;
+  };
+  return [...events].sort((a, b) => rank(a) - rank(b));
 }
 
 export async function loadEventBundle(eventId: string, clubId: string) {
