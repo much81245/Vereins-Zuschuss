@@ -46,6 +46,8 @@ export interface ComplianceResult {
   errors: number;
   warnings: number;
   readyToSubmit: boolean;
+  /** Ob die strukturellen Grundvoraussetzungen der Maßnahme erfüllt sind (Dauer, Mindestzahl, Betreuung, Frist). */
+  eventEligible: boolean;
   eligibleParticipantIds: string[];
 }
 
@@ -139,17 +141,31 @@ export function evaluateCompliance(input: ComplianceInput): ComplianceResult {
     detail: `${ageOk.length} förderfähige Teilnehmende erfasst.`,
   });
 
-  // 6. Betreuungsschlüssel
+  // 6. Betreuungsschlüssel (MSJ/KJR: Übernachtung 1:15 Pflicht – sonst gesamte Maßnahme 0 €; Tagesmaßnahme mind. 1 qualif. Person)
   const licensed = supervisors.filter((s) => s.hasAcceptedLicense);
   const required = Math.ceil(participants.length / L.participantsPerSupervisor);
+  const isOvernight = input.eventType === "OVERNIGHT_CAMP";
+  const ratioOk = isOvernight
+    ? licensed.length >= required && required > 0
+    : licensed.length >= 1;
+  const ratioStatus: CheckStatus = !ratioOk
+    ? "error"
+    : !isOvernight && licensed.length < required
+    ? "warn"
+    : "ok";
   checks.push({
     id: "ratio",
-    label: `Betreuungsschlüssel 1:${L.participantsPerSupervisor} mit gültiger Lizenz`,
-    status: licensed.length >= required && required > 0 ? "ok" : "error",
-    detail: `${licensed.length} lizenzierte Betreuende für ${participants.length} Teilnehmende (erforderlich: ${Math.max(
-      required,
-      1
-    )}).`,
+    label: isOvernight
+      ? `Betreuungsschlüssel 1:${L.participantsPerSupervisor} mit gültiger Lizenz`
+      : "Qualifizierte Betreuung (mind. 1 Lizenz, Empfehlung 1:15)",
+    status: ratioStatus,
+    detail: isOvernight
+      ? ratioOk
+        ? `${licensed.length} lizenzierte Betreuende für ${participants.length} Teilnehmende (erforderlich: ${Math.max(required, 1)}).`
+        : `${licensed.length} lizenzierte Betreuende für ${participants.length} Teilnehmende (erforderlich: ${Math.max(required, 1)}) – bei Unterschreitung ist die gesamte Maßnahme nicht förderfähig.`
+      : ratioOk
+      ? `${licensed.length} lizenzierte Betreuungsperson(en) für ${participants.length} Teilnehmende.`
+      : "Keine qualifizierte Betreuungsperson mit gültiger Lizenz (Juleica/ÜL/Trainer) – Maßnahme nicht förderfähig.",
   });
 
   // 7. DSGVO-Einwilligung U16
@@ -219,5 +235,16 @@ export function evaluateCompliance(input: ComplianceInput): ComplianceResult {
     )
     .map((p) => p.participantId);
 
-  return { program, checks, errors, warnings, readyToSubmit: errors === 0, eligibleParticipantIds };
+  const blockingIds = new Set(["duration", "overnights", "minParticipants", "ratio", "deadline"]);
+  const eventEligible = !checks.some((c) => blockingIds.has(c.id) && c.status === "error");
+
+  return {
+    program,
+    checks,
+    errors,
+    warnings,
+    readyToSubmit: errors === 0,
+    eventEligible,
+    eligibleParticipantIds,
+  };
 }

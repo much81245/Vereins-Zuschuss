@@ -160,24 +160,47 @@ function summarizeAttendances(ev: EventCoreFields, attendances: RawAttendanceRow
     people: peopleList,
   });
 
-  // Zuschuss: erwartet (alle förderfähigen Einträge) vs. gesichert (unterschrieben & förderfähig)
+  // Zuschuss: erwartet (bei vollständigen Unterschriften) vs. gesichert (tatsächlich förderfähig & unterschrieben)
+  // Ist die Maßnahme strukturell nicht förderfähig (z. B. < 5 TN, fehlende Betreuung, 1:15 bei Übernachtung verletzt,
+  // Mindestdauer < 2 Std., Frist abgelaufen), beträgt der Anspruch für die gesamte Maßnahme 0,00 €.
   const program = getProgram(ev.fundingBody);
   const eligibleSet = new Set(compliance.eligibleParticipantIds);
+  const signedAgeEligibleCount = peopleList.filter(
+    (p) =>
+      p.role === "PARTICIPANT" &&
+      p.age >= program.limits.minAge &&
+      p.age < program.limits.maxAge &&
+      p.signedEntries > 0
+  ).length;
+  const signedLicensedCount = peopleList.filter(
+    (p) => p.role === "SUPERVISOR" && p.hasAcceptedLicense && p.signedEntries > 0
+  ).length;
+  const requiredSignedSupervisors =
+    ev.eventType === "OVERNIGHT_CAMP"
+      ? Math.ceil(signedAgeEligibleCount / program.limits.participantsPerSupervisor)
+      : 1;
+  const securedEligible =
+    compliance.eventEligible &&
+    signedAgeEligibleCount >= program.limits.minParticipants &&
+    signedLicensedCount >= Math.max(1, requiredSignedSupervisors);
+
   let expected = 0;
   let secured = 0;
-  if (ev.eventType === "DAY_CAMP") {
-    for (const a of attendances) {
-      if (a.participantType !== "PARTICIPANT" || !a.subsidyEligible) continue;
-      expected += Number(a.subsidyRate);
-      if (eligibleSet.has(a.participantId)) secured += Number(a.subsidyRate);
+  if (compliance.eventEligible) {
+    if (ev.eventType === "DAY_CAMP") {
+      for (const a of attendances) {
+        if (a.participantType !== "PARTICIPANT" || !a.subsidyEligible) continue;
+        expected += Number(a.subsidyRate);
+        if (securedEligible && eligibleSet.has(a.participantId)) secured += Number(a.subsidyRate);
+      }
+    } else {
+      const nights = Math.min(ev.overnightCount ?? 0, program.limits.maxOvernights);
+      const ageEligible = peopleList.filter(
+        (p) => p.role === "PARTICIPANT" && p.age >= program.limits.minAge && p.age < program.limits.maxAge
+      );
+      expected = ageEligible.length * nights * program.rates.overnight;
+      secured = securedEligible ? eligibleSet.size * nights * program.rates.overnight : 0;
     }
-  } else {
-    const nights = Math.min(ev.overnightCount ?? 0, program.limits.maxOvernights);
-    const ageEligible = peopleList.filter(
-      (p) => p.role === "PARTICIPANT" && p.age >= program.limits.minAge && p.age < program.limits.maxAge
-    );
-    expected = ageEligible.length * nights * program.rates.overnight;
-    secured = eligibleSet.size * nights * program.rates.overnight;
   }
 
   const signedPeople = peopleList.filter((p) => p.signedEntries > 0).length;
@@ -202,6 +225,7 @@ export interface EventSummaryMetrics {
   totalPeople: number;
   secured: number;
   expected: number;
+  eventEligible: boolean;
   readyToSubmit: boolean;
 }
 
@@ -238,6 +262,7 @@ export async function loadEventsMetrics(
       totalPeople: summary.totalPeople,
       secured: summary.subsidy.secured,
       expected: summary.subsidy.expected,
+      eventEligible: summary.compliance.eventEligible,
       readyToSubmit: summary.compliance.readyToSubmit,
     });
   }

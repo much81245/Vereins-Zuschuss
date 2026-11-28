@@ -74,7 +74,8 @@ async function EventsListContent() {
                 signedPeople: 0,
                 totalPeople: 0,
                 secured: 0,
-                expected: Number(ev.calculatedTotal ?? 0),
+                expected: 0,
+                eventEligible: false,
                 readyToSubmit: false,
               };
               const allSigned = m.totalPeople > 0 && m.signedPeople === m.totalPeople;
@@ -136,11 +137,15 @@ async function EventsListContent() {
                     <span className="font-medium text-fg">
                       {eur(ev.submittedAt ? Number(ev.calculatedTotal ?? m.secured) : m.secured)}
                     </span>
-                    {!ev.submittedAt && m.expected > m.secured && (
+                    {!ev.submittedAt && !m.eventEligible && m.totalPeople > 0 ? (
+                      <span className="block text-xs text-muted">
+                        Voraussetzungen offen
+                      </span>
+                    ) : !ev.submittedAt && m.expected > m.secured ? (
                       <span className="block text-xs text-muted">
                         max. {eur(m.expected)}
                       </span>
-                    )}
+                    ) : null}
                   </td>
                 </ClickableTableRow>
               );

@@ -146,11 +146,15 @@ async function EventDetailContent({ eventId }: { eventId: string }) {
           >
             {eur(subsidy.secured)}
           </p>
-          {subsidy.expected > subsidy.secured && (
+          {!ev.isLocked && !compliance.eventEligible ? (
+            <p className="mt-1 text-xs text-muted">
+              Fördervoraussetzungen noch nicht erfüllt
+            </p>
+          ) : subsidy.expected > subsidy.secured ? (
             <p className="mt-1 text-xs text-muted tabular-nums">
               max. {eur(subsidy.expected)} möglich
             </p>
-          )}
+          ) : null}
         </div>
 
         <div className={`${panelClasses} p-4`}>
