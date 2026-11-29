@@ -150,44 +150,44 @@ export function DatePickerInput({
         <div
           role="dialog"
           aria-label="Kalender"
-          className="absolute left-0 top-full mt-2 z-50 w-80 sm:w-[344px] rounded-lg border border-border bg-surface p-4 shadow-lg"
+          className="absolute left-0 top-full mt-2 z-50 w-[340px] sm:w-[400px] rounded-lg border border-border bg-surface p-5 shadow-lg"
         >
-          <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center justify-between mb-4">
             <button
               type="button"
               onClick={prevMonth}
               aria-label="Vorheriger Monat"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted hover:text-fg hover:bg-subtle transition-colors cursor-pointer"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-md text-muted hover:text-fg hover:bg-subtle transition-colors cursor-pointer"
             >
-              <ChevronLeft className="size-4" strokeWidth={1.75} />
+              <ChevronLeft className="size-5" strokeWidth={1.75} />
             </button>
-            <span className="text-sm font-semibold text-fg tabular-nums">
+            <span className="text-base font-semibold text-fg tabular-nums">
               {MONTHS[viewMonth]} {viewYear}
             </span>
             <button
               type="button"
               onClick={nextMonth}
               aria-label="Nächster Monat"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted hover:text-fg hover:bg-subtle transition-colors cursor-pointer"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-md text-muted hover:text-fg hover:bg-subtle transition-colors cursor-pointer"
             >
-              <ChevronRight className="size-4" strokeWidth={1.75} />
+              <ChevronRight className="size-5" strokeWidth={1.75} />
             </button>
           </div>
 
-          <div className="grid grid-cols-7 gap-1 mb-1">
+          <div className="grid grid-cols-7 gap-1.5 mb-1.5">
             {WEEKDAYS.map((wd) => (
               <div
                 key={wd}
-                className="h-8 flex items-center justify-center text-xs font-medium text-muted"
+                className="h-9 flex items-center justify-center text-xs font-medium text-muted"
               >
                 {wd}
               </div>
             ))}
           </div>
 
-          <div className="grid grid-cols-7 gap-1">
+          <div className="grid grid-cols-7 gap-1.5">
             {cells.map((day, idx) => {
-              if (day === null) return <div key={`e-${idx}`} className="h-10" />;
+              if (day === null) return <div key={`e-${idx}`} className="h-11" />;
               const iso = toIso(viewYear, viewMonth, day);
               const isSelected = iso === value;
               const isInRange =
@@ -200,12 +200,13 @@ export function DatePickerInput({
                 <button
                   key={iso}
                   type="button"
-                  onClick={() => {
+                  onClick={(e) => {
+                    e.stopPropagation();
                     onChange(iso);
                     setOpen(false);
                   }}
                   className={cn(
-                    "h-10 w-full rounded-md text-sm tabular-nums transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30",
+                    "h-11 w-full rounded-md text-base tabular-nums transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30",
                     isSelected
                       ? "bg-accent text-white font-semibold"
                       : isInRange

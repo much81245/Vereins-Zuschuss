@@ -24,6 +24,18 @@ export function NewEventForm() {
   );
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
+  const [overnightCount, setOvernightCount] = useState("5");
+
+  function syncOvernights(start: string, end: string) {
+    if (!start || !end) return;
+    const diffDays = Math.round(
+      (new Date(`${end}T12:00:00Z`).getTime() - new Date(`${start}T12:00:00Z`).getTime()) /
+        86_400_000
+    );
+    if (diffDays >= 1) {
+      setOvernightCount(String(Math.min(21, diffDays)));
+    }
+  }
 
   return (
     <form
@@ -96,7 +108,9 @@ export function NewEventForm() {
             value={startDate}
             onChange={(val) => {
               setStartDate(val);
-              if (!endDate || endDate < val) setEndDate(val);
+              const nextEnd = !endDate || endDate < val ? val : endDate;
+              if (nextEnd !== endDate) setEndDate(nextEnd);
+              syncOvernights(val, nextEnd);
             }}
             rangeStart={startDate}
             rangeEnd={endDate}
@@ -110,7 +124,10 @@ export function NewEventForm() {
           <DatePickerInput
             name="endDate"
             value={endDate}
-            onChange={setEndDate}
+            onChange={(val) => {
+              setEndDate(val);
+              syncOvernights(startDate, val);
+            }}
             rangeStart={startDate}
             rangeEnd={endDate}
             required
@@ -144,7 +161,8 @@ export function NewEventForm() {
               type="number"
               min={1}
               max={21}
-              defaultValue={5}
+              value={overnightCount}
+              onChange={(e) => setOvernightCount(e.target.value)}
               required
               className={`${inputClasses} tabular-nums`}
             />
