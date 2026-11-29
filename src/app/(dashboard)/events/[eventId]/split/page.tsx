@@ -4,8 +4,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Building, Trees, HelpCircle, Download } from "lucide-react";
 import { auth } from "@/lib/auth";
-import { db } from "@/lib/prisma";
-import { splitParticipantsByMunicipality } from "@/lib/subsidy/municipalityDetector";
+import { loadEventBundle } from "@/lib/events/eventData";
+import { optimizeSplitWithSupervisors } from "@/lib/subsidy/municipalityDetector";
 import {
   badgeClasses,
   buttonClasses,
@@ -13,53 +13,46 @@ import {
   type BadgeTone,
 } from "@/components/ui/primitives";
 
+const eur = (n: number) => n.toLocaleString("de-DE", { style: "currency", currency: "EUR" });
+
 async function SplitContent({ eventId }: { eventId: string }) {
   const session = await auth();
-  const ev = await db.orm.public.Event
-    .where({ id: eventId, clubId: session!.user.clubId })
-    .first();
+  const bundle = await loadEventBundle(eventId, session!.user.clubId);
+  if (!bundle) notFound();
+  const { event: ev, people } = bundle;
 
-  if (!ev) notFound();
+  const split = optimizeSplitWithSupervisors(people, {
+    eventType: ev.eventType,
+    overnightCount: ev.overnightCount,
+    primaryFundingBody: ev.fundingBody,
+  });
 
-  const attendances = await db.orm.public.DailyAttendance
-    .where({ eventId })
-    .include("participant", (p) =>
-      p.select("id", "firstName", "lastName", "zip", "city", "street")
-    )
-    .all();
+  const toRows = (bucket: { participants: typeof people; supervisors: typeof people }) => [
+    ...bucket.supervisors.map((p) => ({
+      id: `sup-${p.participantId}`,
+      firstName: p.firstName,
+      lastName: p.lastName,
+      zip: p.zip,
+      city: p.city,
+      street: p.street,
+      role: p.hasAcceptedLicense ? "Betreuer/in (Lizenz)" : "Betreuer/in",
+      isSupervisor: true,
+    })),
+    ...bucket.participants.map((p) => ({
+      id: `part-${p.participantId}`,
+      firstName: p.firstName,
+      lastName: p.lastName,
+      zip: p.zip,
+      city: p.city,
+      street: p.street,
+      role: "Teilnehmer/in",
+      isSupervisor: false,
+    })),
+  ];
 
-  // Eindeutige Personen pro Maßnahme
-  const uniqueMap = new Map<
-    string,
-    {
-      id: string;
-      firstName: string;
-      lastName: string;
-      zip: string;
-      city: string;
-      street: string;
-      role: string;
-    }
-  >();
-
-  for (const a of attendances) {
-    if (!a.participant) continue;
-    if (!uniqueMap.has(a.participant.id)) {
-      uniqueMap.set(a.participant.id, {
-        id: a.participant.id,
-        firstName: a.participant.firstName,
-        lastName: a.participant.lastName,
-        zip: a.participant.zip,
-        city: a.participant.city,
-        street: a.participant.street,
-        role: a.participantType === "SUPERVISOR" ? "Betreuer/in" : "Teilnehmer/in",
-      });
-    }
-  }
-
-  const { msj, kjr, other } = splitParticipantsByMunicipality(
-    Array.from(uniqueMap.values())
-  );
+  const msjItems = toRows(split.msj);
+  const kjrItems = toRows(split.kjr);
+  const otherItems = toRows(split.other);
 
   return (
     <div className="space-y-8">
@@ -71,41 +64,51 @@ async function SplitContent({ eventId }: { eventId: string }) {
           <ArrowLeft className="size-4" strokeWidth={1.75} />
           Zurück zur Maßnahme
         </Link>
-        <h1 className="text-xl font-semibold tracking-tight text-fg">
-          Stadt- / Landkreis-Splitter — {ev.title}
-        </h1>
-        <p className="text-sm text-muted">
-          Automatische Aufteilung anhand der Wohnort-PLZ für getrennte
-          Förderanträge bei MSJ und KJR München-Land.
-        </p>
+        <div className="flex flex-wrap items-baseline justify-between gap-4">
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight text-fg">
+              Stadt- / Landkreis-Splitter — {ev.title}
+            </h1>
+            <p className="text-sm text-muted">
+              Teilnehmende werden nach Wohnort-PLZ getrennt; lizenzierte Betreuende werden
+              wohnortunabhängig für den maximalen Gesamtertrag zugeteilt.
+            </p>
+          </div>
+          <div className={`${panelClasses} px-4 py-2.5 text-right`}>
+            <p className="text-xs text-muted">Maximaler Gesamtertrag (MSJ + KJR)</p>
+            <p className="text-lg font-semibold tabular-nums text-fg">
+              {eur(split.totalOptimizedEur)}
+            </p>
+          </div>
+        </div>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <SplitCard
           title="Liste 1: MSJ (Stadt München)"
-          subtitle="PLZ 80331 – 81929"
+          subtitle={`PLZ 80331 – 81929 · Zuschuss: ${eur(split.msj.subsidyEur)}`}
           icon={<Building className="size-4 text-muted" strokeWidth={1.75} />}
           badgeTone="accent"
-          items={msj}
+          items={msjItems}
           pdfHref={`/api/events/${eventId}/pdf?scope=MSJ`}
         />
         <SplitCard
           title="Liste 2: KJR (Landkreis München)"
-          subtitle="Gemeinden im Landkreis München"
+          subtitle={`Gemeinden im Landkreis München · Zuschuss: ${eur(split.kjr.subsidyEur)}`}
           icon={<Trees className="size-4 text-muted" strokeWidth={1.75} />}
           badgeTone="info"
-          items={kjr}
+          items={kjrItems}
           pdfHref={`/api/events/${eventId}/pdf?scope=KJR`}
         />
       </div>
 
-      {other.length > 0 && (
+      {otherItems.length > 0 && (
         <SplitCard
           title="Sonstige Wohnorte (nicht MSJ / KJR München-Land)"
           subtitle="Prüfen, ob ggf. ein anderer Kreisjugendring zuständig ist"
           icon={<HelpCircle className="size-4 text-muted" strokeWidth={1.75} />}
           badgeTone="neutral"
-          items={other}
+          items={otherItems}
           pdfHref={`/api/events/${eventId}/pdf?scope=OTHER`}
         />
       )}
@@ -133,10 +136,11 @@ function SplitCard({
     city: string;
     street: string;
     role: string;
+    isSupervisor: boolean;
   }>;
   pdfHref?: string;
 }) {
-  const hasParticipant = items.some((i) => i.role === "Teilnehmer/in");
+  const hasParticipant = items.some((i) => !i.isSupervisor);
   return (
     <div className={`${panelClasses} overflow-hidden`}>
       <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-3">
@@ -144,7 +148,7 @@ function SplitCard({
           {icon}
           <div>
             <h2 className="text-sm font-semibold text-fg">{title}</h2>
-            <p className="text-xs text-muted">{subtitle}</p>
+            <p className="text-xs text-muted tabular-nums">{subtitle}</p>
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">

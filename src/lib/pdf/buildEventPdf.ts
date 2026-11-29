@@ -5,7 +5,10 @@ import { decryptField } from "@/lib/crypto/fieldEncryption";
 import { formatDateDe, type EventBundle } from "@/lib/events/eventData";
 import { verifyEventIntegrity } from "@/actions/signature.actions";
 import { generateMsjPdf } from "@/lib/pdf/generateMsjPdf";
-import { detectMunicipalityType } from "@/lib/subsidy/municipalityDetector";
+import {
+  detectMunicipalityType,
+  optimizeSplitWithSupervisors,
+} from "@/lib/subsidy/municipalityDetector";
 import { FUNDING_PROGRAMS } from "@/lib/subsidy/programs";
 
 export type PdfScope = "ALL" | "MSJ" | "KJR" | "OTHER";
@@ -27,8 +30,23 @@ export async function buildEventPdf(
   const byName = (a: { lastName: string; firstName: string }, b: { lastName: string; firstName: string }) =>
     a.lastName.localeCompare(b.lastName, "de") || a.firstName.localeCompare(b.firstName, "de");
 
-  const supervisors = people
-    .filter((p) => p.role === "SUPERVISOR")
+  const split =
+    scope === "MSJ" || scope === "KJR"
+      ? optimizeSplitWithSupervisors(people, {
+          eventType: ev.eventType,
+          overnightCount: ev.overnightCount,
+          primaryFundingBody: ev.fundingBody,
+        })
+      : null;
+
+  const rawSupervisors =
+    scope === "MSJ" && split
+      ? split.msj.supervisors
+      : scope === "KJR" && split
+      ? split.kjr.supervisors
+      : people.filter((p) => p.role === "SUPERVISOR");
+
+  const supervisors = [...rawSupervisors]
     .sort(byName)
     .map((p) => ({
       name: p.name,

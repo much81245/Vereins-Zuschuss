@@ -2,6 +2,7 @@
 // PLZ → MSJ (Stadt München) / KJR (Landkreis München) Zuordnung
 
 import type { MunicipalityType } from "@/types/subsidy.types";
+import { FUNDING_PROGRAMS, type FundingBodyKey } from "@/lib/subsidy/programs";
 
 /** PLZ-Bereiche der Stadt München (inkl. aller Stadtteile) */
 const STADT_MUENCHEN_ZIP_RANGES: Array<[number, number]> = [
@@ -82,3 +83,109 @@ export function splitParticipantsByMunicipality<
     { msj: [] as T[], kjr: [] as T[], other: [] as T[] }
   );
 }
+
+export interface SplitOptimizablePerson {
+  role: "PARTICIPANT" | "SUPERVISOR";
+  zip: string;
+  age: number;
+  entries: number;
+  hasAcceptedLicense: boolean;
+}
+
+export interface SplitAllocationResult<T extends SplitOptimizablePerson> {
+  msj: { participants: T[]; supervisors: T[]; subsidyEur: number };
+  kjr: { participants: T[]; supervisors: T[]; subsidyEur: number };
+  other: { participants: T[]; supervisors: T[] };
+  totalOptimizedEur: number;
+}
+
+/**
+ * Teilt Teilnehmende per PLZ auf (MSJ / KJR / Sonstige) und weist lizenzierte Betreuende
+ * unabhängig von deren eigenem Wohnort so zu, dass der maximale Gesamtzuschuss entsteht.
+ */
+export function optimizeSplitWithSupervisors<T extends SplitOptimizablePerson>(
+  people: T[],
+  opts: {
+    eventType: string;
+    overnightCount?: number | null;
+    primaryFundingBody?: string;
+  }
+): SplitAllocationResult<T> {
+  const participants = people.filter((p) => p.role === "PARTICIPANT");
+  const supervisors = people.filter((p) => p.role === "SUPERVISOR");
+  const { msj, kjr, other } = splitParticipantsByMunicipality(participants);
+
+  const licensed = supervisors.filter((s) => s.hasAcceptedLicense);
+  const unlicensed = supervisors.filter((s) => !s.hasAcceptedLicense);
+  const isOvernight = opts.eventType === "OVERNIGHT_CAMP";
+
+  const bucketStats = (key: "MSJ" | "KJR", list: T[]) => {
+    const prog = FUNDING_PROGRAMS[key];
+    const eligible = list.filter((p) => p.age >= prog.limits.minAge && p.age < prog.limits.maxAge);
+    const ratioNeeded = list.length > 0 ? Math.max(1, Math.ceil(list.length / prog.limits.participantsPerSupervisor)) : 0;
+    const minLicensed = eligible.length >= prog.limits.minParticipants ? (isOvernight ? ratioNeeded : 1) : 0;
+    const potentialEur =
+      eligible.length >= prog.limits.minParticipants
+        ? eligible.reduce((sum, p) => {
+            const r = isOvernight
+              ? Math.min(opts.overnightCount ?? 0, prog.limits.maxOvernights) * prog.rates.overnight
+              : p.entries * prog.rates.dayCamp;
+            return sum + r;
+          }, 0)
+        : 0;
+    return { ratioNeeded, minLicensed, potentialEur };
+  };
+
+  const msjStats = bucketStats("MSJ", msj);
+  const kjrStats = bucketStats("KJR", kjr);
+
+  let bestMsj = licensed.length;
+  let bestKjr = 0;
+  let bestScore = -1;
+  let bestRatioScore = -1;
+  let bestPrimaryCount = -1;
+
+  for (let sMsj = 0; sMsj <= licensed.length; sMsj++) {
+    const sKjr = licensed.length - sMsj;
+    const msjEur = msjStats.potentialEur > 0 && sMsj >= msjStats.minLicensed ? msjStats.potentialEur : 0;
+    const kjrEur = kjrStats.potentialEur > 0 && sKjr >= kjrStats.minLicensed ? kjrStats.potentialEur : 0;
+    const totalEur = msjEur + kjrEur;
+    const ratioScore =
+      (msjStats.potentialEur > 0 && sMsj >= msjStats.ratioNeeded ? 1 : 0) +
+      (kjrStats.potentialEur > 0 && sKjr >= kjrStats.ratioNeeded ? 1 : 0);
+    const primaryCount = opts.primaryFundingBody === "KJR" ? sKjr : sMsj;
+
+    if (
+      totalEur > bestScore ||
+      (totalEur === bestScore && ratioScore > bestRatioScore) ||
+      (totalEur === bestScore && ratioScore === bestRatioScore && primaryCount > bestPrimaryCount)
+    ) {
+      bestScore = totalEur;
+      bestRatioScore = ratioScore;
+      bestPrimaryCount = primaryCount;
+      bestMsj = sMsj;
+      bestKjr = sKjr;
+    }
+  }
+
+  const msjSups = licensed.slice(0, bestMsj);
+  const kjrSups = licensed.slice(bestMsj, bestMsj + bestKjr);
+  if (opts.primaryFundingBody === "KJR" && kjr.length > 0) {
+    kjrSups.push(...unlicensed);
+  } else {
+    msjSups.push(...unlicensed);
+  }
+
+  const msjFinalEur =
+    msjStats.potentialEur > 0 && bestMsj >= msjStats.minLicensed ? msjStats.potentialEur : 0;
+  const kjrFinalEur =
+    kjrStats.potentialEur > 0 && bestKjr >= kjrStats.minLicensed ? kjrStats.potentialEur : 0;
+
+  return {
+    msj: { participants: msj, supervisors: msjSups, subsidyEur: msjFinalEur },
+    kjr: { participants: kjr, supervisors: kjrSups, subsidyEur: kjrFinalEur },
+    other: { participants: other, supervisors: [] },
+    totalOptimizedEur: msjFinalEur + kjrFinalEur,
+  };
+}
+export type { FundingBodyKey };
