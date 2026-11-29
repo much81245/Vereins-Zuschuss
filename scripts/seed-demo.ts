@@ -50,6 +50,9 @@ const KIDS: Array<[string, string, string, string, string, string, string?, stri
   ["Oskar", "Seidel", "2013-11-15", "Perlacher Str. 90", "81539", "München", undefined, undefined, false],
   ["Leni", "Vogel", "2014-06-03", "Kirchenstraße 14", "81675", "München", "Beate Vogel", "beate.vogel@demo-mail.de", true],
   ["Julian", "Kraus", "2013-03-22", "Landshuter Allee 68", "80637", "München", "Martin Kraus", undefined, true],
+  ["Matteo", "Baumann", "2014-08-14", "Rathausstraße 9", "82031", "Grünwald", "Sandra Baumann", "sandra.baumann@demo-mail.de", true],
+  ["Lina", "Sommer", "2015-05-09", "Rosenheimer Landstr. 42", "85521", "Ottobrunn", "Tobias Sommer", "tobias.sommer@demo-mail.de", true],
+  ["Jakob", "Albrecht", "2013-11-27", "Freisinger Landstr. 18", "85748", "Garching", "Meike Albrecht", undefined, true],
 ];
 
 const SUPERVISORS: Array<[string, string, string, string, string, string, string, string?]> = [
