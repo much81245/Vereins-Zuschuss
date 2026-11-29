@@ -4,6 +4,7 @@
 import { useActionState, useState } from "react";
 import { CalendarPlus, AlertCircle } from "lucide-react";
 import { createEvent, type EventActionState } from "@/actions/event.actions";
+import { DatePickerInput } from "@/components/ui/DatePickerInput";
 import {
   buttonClasses,
   inputClasses,
@@ -21,6 +22,8 @@ export function NewEventForm() {
   const [eventType, setEventType] = useState<"DAY_CAMP" | "OVERNIGHT_CAMP">(
     "DAY_CAMP"
   );
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
 
   return (
     <form
@@ -88,22 +91,29 @@ export function NewEventForm() {
           <label className="block text-sm font-medium text-fg">
             Startdatum *
           </label>
-          <input
+          <DatePickerInput
             name="startDate"
-            type="date"
+            value={startDate}
+            onChange={(val) => {
+              setStartDate(val);
+              if (!endDate || endDate < val) setEndDate(val);
+            }}
+            rangeStart={startDate}
+            rangeEnd={endDate}
             required
-            className={inputClasses}
           />
         </div>
         <div className="space-y-1">
           <label className="block text-sm font-medium text-fg">
             Enddatum *
           </label>
-          <input
+          <DatePickerInput
             name="endDate"
-            type="date"
+            value={endDate}
+            onChange={setEndDate}
+            rangeStart={startDate}
+            rangeEnd={endDate}
             required
-            className={inputClasses}
           />
         </div>
       </div>
