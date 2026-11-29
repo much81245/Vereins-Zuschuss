@@ -491,6 +491,9 @@ export function AttendanceBoardClient({
             const list = rows
               .filter((r) => r.participantType === role)
               .sort((a, b) => {
+                const aWarn = getRowWarnings(a).length > 0 ? 1 : 0;
+                const bWarn = getRowWarnings(b).length > 0 ? 1 : 0;
+                if (aWarn !== bWarn) return bWarn - aWarn;
                 const aIssues = getRowIssues(a).length;
                 const bIssues = getRowIssues(b).length;
                 if ((aIssues > 0) !== (bIssues > 0)) return aIssues > 0 ? -1 : 1;
